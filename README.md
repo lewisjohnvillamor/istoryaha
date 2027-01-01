@@ -26,6 +26,10 @@ Other apps ask the old to talk. Istoryaha lets the young ask.
 7. When two people remember the same thing, their recordings are joined. New
    questions grow out of what was said.
 
+The whole app speaks English, Tagalog, Bisaya, Chinese, Hindi, Spanish and French.
+Each person who answers sees their own language, and can tell stories in others
+too. Stories are translated into the language the page was started in.
+
 Several people can answer the same question. Istoryaha never imitates a voice and
 never speaks for the person remembered.
 
@@ -86,7 +90,9 @@ overlap, and the last one to save wins.
 
 Tested: the server, and the whole visit in a simulated phone and laptop with a
 stand-in for Gemini.
-Live on Cloud Run. Not tested yet: real Gemini answers, and real phones.
+Live on Cloud Run, and tested there with real Gemini and computer voices.
+Not tested yet: real phones and real voices. The translations were written with AI
+and still need to be read by people who speak each language.
 Not done yet: live conversation (Gemini Live).
 
 ## Code
@@ -95,6 +101,7 @@ Not done yet: live conversation (Gemini Live).
 | --- | --- |
 | `docs/ICP.md` | Who this is for, and what that means for the design |
 | `docs/DESIGN.md`, `src/tokens.css` | Design rules, and every colour and size |
+| `shared/words` | Every sentence in the app, one file per language |
 | `docs/design` | The design gallery the screens follow |
 | `docs/ART.md`, `docs/art` | The paintings, and the prompts they were made with |
 | `src` | The screens (React), for phones first |
