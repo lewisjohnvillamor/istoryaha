@@ -95,6 +95,7 @@ Not done yet: live conversation (Gemini Live).
 | --- | --- |
 | `docs/ICP.md` | Who this is for, and what that means for the design |
 | `docs/DESIGN.md`, `src/tokens.css` | Design rules, and every colour and size |
+| `docs/design` | The design gallery the screens follow |
 | `docs/ART.md`, `docs/art` | The paintings, and the prompts they were made with |
 | `src` | The screens (React), for phones first |
 | `server` | Links, recordings, Gemini (Hono) |
@@ -107,9 +108,9 @@ Not done yet: live conversation (Gemini Live).
   an earlier private prototype by the same author; no code or art was reused.
 - Code written with help from Claude as a coding assistant. All AI features in the
   app run on the Gemini API.
-- Paintings generated with ChatGPT from our own prompts, then cropped and recoloured
-  by `scripts/art.py`. They show no real place.
-- Open source used: React, Hono, Vite, tsx, Google Gen AI SDK, fflate, and the font
-  Atkinson Hyperlegible Next.
+- Paintings, logo, loader and design mockups made with ChatGPT; the paintings were then
+  cropped and recoloured by `scripts/art.py`. They show no real place.
+- Open source used: React, Hono, Vite, tsx, Google Gen AI SDK, fflate, Lucide
+  icons, and the fonts Newsreader and Atkinson Hyperlegible Next.
 
 By Lewis John Villamor.

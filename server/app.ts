@@ -28,7 +28,7 @@ function words(value: unknown, what: string, max: number): string {
   if (s.length > max) throw new Bad(`That is too long. Keep ${what} under ${max} characters.`);
   return s;
 }
-const brief = (c: Clip): TellClip => ({ id: c.id, seconds: c.seconds, prompt: c.prompt });
+const brief = (c: Clip): TellClip => ({ id: c.id, seconds: c.seconds, shape: c.shape, prompt: c.prompt });
 /**
  * What the family link shows. Once somebody has answered, their own link is
  * hidden, because it is also what lets them delete what they said.
@@ -359,7 +359,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     // Save the voice before anything else. It may be the only time it is told.
     const clip: Clip = {
       id: secret(), personId: request.personId, token: request.token, mime, createdAt: now(), prompt: request.prompt ?? request.opener,
-      seconds: Math.min(3600, Math.max(0, Math.round(Number(c.req.query('seconds')) || 0))), notes: null, woven: false, failures: 0,
+      seconds: Math.min(3600, Math.max(0, Math.round(Number(c.req.query('seconds')) || 0))), shape: /^[0-9a-z]{48}$/.exec(c.req.query('shape') ?? '')?.[0] ?? '', notes: null, woven: false, failures: 0,
     };
     await change(v, request.token, async (r, q, v) => {
       if (q.clips.filter((x) => x.token === r.token).length >= LIMITS.clipsPerRequest) throw new Bad('That is all we can keep here. Thank you.');

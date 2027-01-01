@@ -5,6 +5,9 @@ The paintings were made with ChatGPT from the prompts below, and are kept in
 uses, the phone icon, and the preview that chat apps show under a link. It also
 lights the windows: a lamp alone could not be seen at the size of a thumb.
 
+`cottage.png` (on the answering pages), the logo and the loader come from
+`docs/design`.
+
 To change a picture, replace the `.png` in `docs/art` and run the script again. If
 a house changes, its crop in the script has to change too.
 

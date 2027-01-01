@@ -4,14 +4,14 @@ import { Icon } from './Icon.tsx';
 
 let current: HTMLAudioElement | null = null; // one voice at a time
 
-export function Player({ src, seconds, label }: { src: string; seconds: number; label: string }) {
+function usePlayer(src: string, label: string) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [at, setAt] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const a = audio.current;
-    return () => { if (current === a) current = null; };
+    return () => { a?.pause(); if (current === a) current = null; };
   }, []);
 
   function toggle() {
@@ -19,17 +19,35 @@ export function Player({ src, seconds, label }: { src: string; seconds: number; 
     if (!a.paused) return a.pause();
     if (current && current !== a) current.pause();
     current = a;
-    a.play().catch(() => setFailed(true));
+    a.play().catch((e: Error) => { if (e.name !== 'AbortError') setFailed(true); });
   }
+  const button = (
+    <>
+      <audio ref={audio} src={src} preload="none" onPlay={() => { setPlaying(true); setFailed(false); }}
+        onPause={() => setPlaying(false)} onEnded={() => setAt(0)} onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)} />
+      <button className="dot play" onClick={toggle} aria-label={`${playing ? 'Pause' : 'Play'} ${label}`}><Icon name={playing ? 'pause' : 'play'} /></button>
+    </>
+  );
+  return { button, playing, at, failed };
+}
 
+/** Only the round button, for a list. */
+export const PlayDot = ({ src, label }: { src: string; label: string }) => usePlayer(src, label).button;
+
+/** The bars show how loud the recording really was. Flat if that is not known. */
+export function Wave({ levels, played = 0 }: { levels: number[]; played?: number }) {
+  return <div className="wave" aria-hidden="true">{levels.map((h, i) => <i key={i} className={i / levels.length < played ? 'done' : ''} style={{ '--h': h } as CSSProperties} />)}</div>;
+}
+
+export function Player({ src, seconds, shape, label }: { src: string; seconds: number; shape: string; label: string }) {
+  const p = usePlayer(src, label);
+  const levels = shape ? [...shape].map((d) => parseInt(d, 36) / 35) : Array<number>(48).fill(0);
   return (
     <div className="player">
-      <audio ref={audio} src={src} preload="metadata" onPlay={() => { setPlaying(true); setFailed(false); }}
-        onPause={() => setPlaying(false)} onEnded={() => setAt(0)} onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)} />
-      <button onClick={toggle} aria-label={`${playing ? 'Pause' : 'Play'} ${label}`}><Icon name={playing ? 'pause' : 'play'} /></button>
-      <i aria-hidden="true" style={{ '--played': `${seconds ? Math.min(100, (at / seconds) * 100) : 0}%` } as CSSProperties} />
-      <span>{clock(playing || at ? at : seconds)}</span>
-      {failed && <p className="error" role="alert">It did not play. Try again.</p>}
+      <div>{p.button}</div>
+      <Wave levels={levels} played={seconds ? p.at / seconds : 0} />
+      <span>{clock(p.playing || p.at ? p.at : seconds)}</span>
+      {p.failed && <p className="error" role="alert">It did not play. Try again.</p>}
     </div>
   );
 }

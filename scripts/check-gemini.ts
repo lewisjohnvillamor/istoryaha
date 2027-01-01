@@ -15,7 +15,7 @@ const people: Person[] = [
   { id: 'person-lena', name: 'Lena', relation: 'neighbour for thirty years', language: 'English' },
 ];
 const clip = (id: string, personId: string, english: string): Clip => ({
-  id, personId, token: '', mime: '', seconds: 9, createdAt: '', prompt: '', woven: false, failures: 0,
+  id, personId, token: '', mime: '', seconds: 9, shape: '', createdAt: '', prompt: '', woven: false, failures: 0,
   notes: { language: 'English', transcript: english, english, title: '' },
 });
 const question = (text: string, clips: Clip[]): Question => ({ id: text, text, askedBy: 'Ana', createdAt: '', looked: true, found: [], suggestion: null, requests: [], clips });

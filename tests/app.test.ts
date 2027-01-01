@@ -27,7 +27,7 @@ const call = async (method: string, path: string, body?: unknown, to = app, head
   return { status: res.status, body: t ? JSON.parse(t) : null };
 };
 const record = (token: string, data: Uint8Array = voice, type = 'audio/mp4;codecs=mp4a.40.2', to = app) =>
-  to.request(`/api/tell/${token}/clips?seconds=12`, { method: 'POST', body: data as BodyInit, headers: { 'content-type': type } });
+  to.request(`/api/tell/${token}/clips?seconds=12&shape=${'0z'.repeat(24)}`, { method: 'POST', body: data as BodyInit, headers: { 'content-type': type } });
 const load = async (id: string, to = app): Promise<Village> => (await call('GET', `/api/villages/${id}`, undefined, to)).body;
 
 async function setUp(to = app) {
@@ -270,6 +270,14 @@ describe('the edges', () => {
     expect(page(html, '/tell/secret-token', 'https://a.example')).toContain('content="https://a.example/preview.jpg"');
     expect(page(html, '/tell/secret-token', 'https://a.example')).not.toContain('secret-token');
     expect(page(html, '/', 'https://x"><script>')).not.toContain('<script>');
+  });
+
+  it('keeps the shape of a voice, and nothing else in its place', async () => {
+    const s = await setUp();
+    const { token, clip } = await s.answer(s.laugh, s.tomas);
+    expect(clip.shape).toBe('0z'.repeat(24));
+    const odd = await app.request(`/api/tell/${token}/clips?shape=<b>`, { method: 'POST', body: voice, headers: { 'content-type': 'audio/mp4' } });
+    expect((await odd.json()).clip.shape).toBe('');
   });
 
   it('turns away bad input', async () => {

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { allClips, stateOf, type Question, type Village } from '../../shared/types.ts';
 import { api, forget, myName, remember, setMyName, villages } from '../api.ts';
-import { Scene, Window } from '../art.tsx';
+import { Cottage, Loading, Logo, Scene, Window } from '../art.tsx';
+import { Icon } from '../Icon.tsx';
+import { PlayDot } from '../Player.tsx';
 import { ShareButton } from '../ShareButton.tsx';
-import { Sheet } from '../Sheet.tsx';
-import { AddPerson, Detail } from './Detail.tsx';
+import { BackLink, Reader, Sheet } from '../Sheet.tsx';
+import { AddPerson, Detail, PersonLine } from './Detail.tsx';
 
 export function VillageScreen({ id }: { id: string }) {
   const [village, setVillage] = useState<Village | null>(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState<'ask' | 'family' | { question: string } | null>(null);
+  const { at, go, back } = useOpen();
 
   const load = useCallback(async () => {
     try {
@@ -42,9 +44,13 @@ export function VillageScreen({ id }: { id: string }) {
     })();
   }, [due, id, load]);
 
-  if (!village) return <main className="centred">{error ? <><p role="alert">{error}</p><a className="brand" href="/">Go to the start</a></> : <p>One moment…</p>}</main>;
+  if (!village) return error
+    ? <main className="centred"><Cottage /><p role="alert">{error}</p><a className="other" href="/">Go to the start</a></main>
+    : <Loading />;
 
+  const { about, questions } = village;
   const nameOf = (p?: string) => village.people.find((x) => x.id === p)?.name ?? '';
+  const voiceOf = (q: Question) => q.clips[0] ?? clips.find((c) => c.id === q.found[0]?.clipId);
   const names = (all: string[]) => (all.length > 2 ? `${all.length} people` : all.join(' and '));
   const status = (q: Question) => {
     const voices = [...new Set([...q.clips.map((c) => c.personId), ...q.found.map((f) => clips.find((c) => c.id === f.clipId)?.personId)])].map(nameOf);
@@ -52,36 +58,86 @@ export function VillageScreen({ id }: { id: string }) {
     const waiting = q.requests.filter((r) => !r.declinedAt).map((r) => nameOf(r.personId));
     return waiting.length ? `Waiting for ${names(waiting)}` : 'Choose who to ask';
   };
-  const selected = open && typeof open === 'object' ? village.questions.find((q) => q.id === open.question) : undefined;
-  const close = () => setOpen(null);
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const selected = questions.find((q) => at === `q/${q.id}`);
+  const family = at === 'family';
 
   return (
-    <main className="split village">
-      <Scene><h1 className="plate glass">{village.about}</h1></Scene>
-      <section>
-        {error && <p className="error" role="alert">{error}</p>}
-        {village.questions.length === 0 && <h2>What would you ask?</h2>}
-        <ul className="cards">
-          {[...village.questions].reverse().map((q) => (
-            <li key={q.id}>
-              <button className={`card ${stateOf(q)}`} onClick={() => setOpen({ question: q.id })}>
-                <Window id={q.id} lit={stateOf(q) === 'lit'} />
-                <div><strong>{q.text}</strong><span>{status(q)}</span></div>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="dock glass">
-          <button className="main" onClick={() => setOpen('ask')}>Ask a question</button>
-          {village.questions.length > 0 && <button className="other" onClick={() => setOpen('family')}>Family</button>}
-        </div>
-      </section>
+    <main className={family ? 'village family' : 'village'}>
+      <header className="top">
+        <Logo />
+        <button className="plain wide" onClick={() => go('family')}><Icon name="family" />Family</button>
+      </header>
+      {family ? (
+        <Reader bar={<BackLink about={about} onClick={back} />}><Family village={village} reload={load} /></Reader>
+      ) : (
+        <>
+          <Scene />
+          <section className="body stories">
+            <div className="line">
+              <div>
+                <h1>{about}’s stories</h1>
+                {questions.length > 0 && <p className="note">{count(questions.length, 'question')}{clips.length > 0 && ` · ${count(new Set(clips.map((c) => c.personId)).size, 'voice')}`}</p>}
+              </div>
+              <button className="main" onClick={() => go('ask')}><Icon name="plus" />Ask a question</button>
+            </div>
+            {error && <p className="error" role="alert">{error}</p>}
+            {questions.length > 0 && (
+              <ul className="rows">
+                {[...questions].reverse().map((q) => {
+                  const lit = stateOf(q) === 'lit', voice = voiceOf(q);
+                  return (
+                    <li key={q.id} className={lit ? 'lit' : ''}>
+                      <button className="row" onClick={() => go(`q/${q.id}`)}>
+                        <Window id={q.id} lit={lit} />
+                        <div className="text"><strong className="serif">{q.text}</strong><span>{status(q)}</span></div>
+                      </button>
+                      {voice ? <PlayDot src={api.clipUrl(id, voice.id)} label={`the answer to ${q.text}`} />
+                        : stateOf(q) === 'asked' && <div className="waiting"><Icon name="clock" /></div>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+      <nav className="tabs phone">
+        <button aria-current={family ? undefined : 'page'} onClick={() => family && back()}><Icon name="stories" />Stories</button>
+        <button aria-current={family ? 'page' : undefined} onClick={() => family || go('family')}><Icon name="family" />Family</button>
+      </nav>
 
-      {open === 'ask' && <AskSheet village={village} onClose={close} onAsked={async (q) => { await load(); setOpen({ question: q.id }); }} />}
-      {open === 'family' && <FamilySheet village={village} onClose={close} reload={load} />}
-      {selected && <Sheet key={selected.id} title={selected.text} onClose={close}><Detail village={village} question={selected} reload={load} onRemoved={close} /></Sheet>}
+      {at === 'ask' && <AskSheet village={village} onClose={back} onAsked={async (q) => { await load(); go(`q/${q.id}`); }} />}
+      {selected && <Sheet key={selected.id} about={about} label={selected.text} onClose={back}><Detail village={village} question={selected} reload={load} onRemoved={back} /></Sheet>}
     </main>
   );
+}
+
+/**
+ * Keeps what is open in the address, so that the phone's back button closes it
+ * instead of leaving the page. Never more than one step deep.
+ */
+function useOpen() {
+  const read = () => location.hash.slice(1);
+  const [at, setAt] = useState(read);
+  useEffect(() => {
+    const follow = () => setAt(read());
+    addEventListener('popstate', follow);
+    return () => removeEventListener('popstate', follow);
+  }, []);
+  const go = (to: string) => {
+    if (read()) history.replaceState(history.state, '', `#${to}`);
+    else history.pushState({ opened: true }, '', `#${to}`);
+    setAt(to);
+    scrollTo(0, 0);
+  };
+  const back = () => {
+    if (!read()) return;
+    if (history.state?.opened) return history.back();
+    history.replaceState(null, '', location.pathname); // came here by a link to it
+    setAt('');
+  };
+  return { at, go, back };
 }
 
 function AskSheet({ village, onClose, onAsked }: { village: Village; onClose: () => void; onAsked: (q: Question) => Promise<void> }) {
@@ -106,30 +162,38 @@ function AskSheet({ village, onClose, onAsked }: { village: Village; onClose: ()
     } catch (e) { setError((e as Error).message); setBusy(false); }
   }
   return (
-    <Sheet title="Your question" onClose={onClose}>
+    <Sheet about={village.about} label="Ask a question" onClose={onClose}>
+      <h2>What would you like to know about {village.about}?</h2>
       <form onSubmit={submit}>
-        <textarea aria-label="Your question" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={300} required />
-        {!text && ideas.length > 0 && <div className="ideas">{ideas.map((i) => <button type="button" key={i} onClick={() => setText(i)}>{i}</button>)}</div>}
+        <label>Your question<textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={300} required /></label>
         {!known && <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoComplete="given-name" /></label>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="main" disabled={busy}>{busy ? 'One moment…' : 'Next'}</button>
+        <button className="main" disabled={busy}>{busy ? 'One moment…' : 'Choose who to ask'}</button>
       </form>
+      {!text && ideas.length > 0 && <ul className="rows" aria-label="Ideas">{ideas.map((i) => <li key={i}><button className="row" onClick={() => setText(i)}><strong className="text">{i}</strong><Icon name="go" /></button></li>)}</ul>}
     </Sheet>
   );
 }
 
-function FamilySheet({ village, onClose, reload }: { village: Village; onClose: () => void; reload: () => Promise<unknown> }) {
+function Family({ village, reload }: { village: Village; reload: () => Promise<unknown> }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const ownerKey = villages().find((v) => v.id === village.id)?.ownerKey;
-  if (adding) return <Sheet title="Who knew them?" onClose={onClose}><AddPerson village={village} onAdded={async () => { await reload(); setAdding(false); }} /></Sheet>;
+  if (adding) return (
+    <>
+      <h1>Who knew {village.about}?</h1>
+      <AddPerson village={village} onAdded={async () => { await reload(); setAdding(false); }} />
+      <button className="plain" onClick={() => setAdding(false)}>Cancel</button>
+    </>
+  );
   return (
-    <Sheet title="Family" onClose={onClose}>
-      <ShareButton label="Invite family to ask" text={`Come and ask about ${village.about}, and hear the answers: ${location.origin}/v/${village.id}`} />
-      <p className="note">Anyone with this link can ask and hear everything.</p>
-      {village.people.length > 0 && <ul className="names">{village.people.map((p) => <li key={p.id}><strong>{p.name}</strong><span>{p.relation}</span></li>)}</ul>}
-      <button className="plain" onClick={() => setAdding(true)}>Add someone who can answer</button>
-      {allClips(village).length > 0 && <a className="plain" href={api.copyUrl(village.id)} download>Save a copy of everything</a>}
+    <>
+      <h1>{village.about}’s family</h1>
+      <p className="lead">Anyone with the family link can ask questions and hear all the answers.</p>
+      <ShareButton icon="link" label="Invite family to ask" text={`Come and ask about ${village.about}, and hear the answers: ${location.origin}/v/${village.id}`} />
+      {village.people.length > 0 && <ul className="rows">{village.people.map((p) => <li key={p.id}><PersonLine name={p.name} note={p.relation} /></li>)}</ul>}
+      <button className="other" onClick={() => setAdding(true)}><Icon name="plus" />Add someone who can answer</button>
+      {allClips(village).length > 0 && <a className="plain" href={api.copyUrl(village.id)} download><Icon name="download" />Save a copy of everything</a>}
       {error && <p className="error" role="alert">{error}</p>}
       {ownerKey && (
         <button className="plain delete" onClick={async () => {
@@ -137,6 +201,6 @@ function FamilySheet({ village, onClose, reload }: { village: Village; onClose: 
           try { await api.deleteVillage(village.id, ownerKey); forget(village.id); location.assign('/'); } catch (e) { setError((e as Error).message); }
         }}>Delete everything</button>
       )}
-    </Sheet>
+    </>
   );
 }

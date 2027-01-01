@@ -35,7 +35,7 @@ export const api = {
   consent: (token: string) => call<void>('POST', `/tell/${token}/consent`),
   decline: (token: string) => call<void>('POST', `/tell/${token}/decline`),
   done: (token: string) => call<void>('POST', `/tell/${token}/done`),
-  sendClip: (token: string, audio: Blob, seconds: number) => call<ClipReply>('POST', `/tell/${token}/clips?seconds=${seconds}`, audio),
+  sendClip: (token: string, audio: Blob, seconds: number, shape: string) => call<ClipReply>('POST', `/tell/${token}/clips?seconds=${seconds}&shape=${shape}`, audio),
   deleteClip: (token: string, clip: string) => call<void>('DELETE', `/tell/${token}/clips/${clip}`),
   tellClipUrl: (token: string, clip: string) => `/api/tell/${token}/clips/${clip}/audio`,
 };

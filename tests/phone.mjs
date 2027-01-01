@@ -47,15 +47,16 @@ try {
   await ana.getByLabel('Their name').fill('Rosa');
   await ana.getByLabel('Your name').fill('Ana');
   await ana.getByRole('button', { name: 'Start', exact: true }).tap();
-  await ana.getByText('What would you ask?').waitFor();
-  const id = ana.url().split('/v/')[1];
+  await ana.getByRole('heading', { name: 'Rosa’s stories' }).waitFor();
+  const id = ana.url().split('/v/')[1].split('#')[0];
   const village = async () => (await fetch(`${base}/api/villages/${id}`)).json();
   const askQuestion = async (text) => {
     await ana.getByRole('button', { name: 'Ask a question' }).tap();
-    await ana.getByRole('textbox').fill(text);
-    await ana.getByRole('button', { name: 'Next' }).tap();
-    await ana.getByRole('heading', { name: text }).waitFor();
+    await ana.getByLabel('Your question').fill(text);
+    await ana.getByRole('button', { name: 'Choose who to ask' }).tap();
+    await ana.locator('dialog').getByText(text).first().waitFor();
   };
+  const askButton = (page) => page.getByRole('button', { name: 'Ask a question' });
   const close = () => ana.getByRole('button', { name: 'Close' }).tap();
   const tokenOf = async (name) => {
     const v = await village();
@@ -81,7 +82,7 @@ try {
   await shot(ana, 'send');
   await ana.getByRole('button', { name: 'Done' }).tap();
   for (const name of ['Lena', 'Ben']) {
-    await ana.getByRole('button', { name: 'Ask someone else too' }).tap();
+    await ana.getByRole('button', { name: 'Ask someone else' }).tap();
     await ana.getByRole('button', { name: `Ask ${name}` }).tap();
     await ana.getByRole('button', { name: 'Done' }).tap();
   }
@@ -129,7 +130,7 @@ try {
   await ana.getByText('Tomas and Lena answered').waitFor({ timeout: 15000 });
   await ana.waitForFunction(async (id) => (await (await fetch('/api/villages/' + id)).json()).links.length === 1, id, { timeout: 15000 });
   await ana.reload();
-  await ana.getByRole('button', { name: /What did she do on Sundays/ }).tap();
+  await ana.getByRole('button', { name: /^What did she do on Sundays/ }).tap();
   await ana.getByText('also remembers: The blue boat').first().waitFor();
   await shot(ana, 'answers');
   await ana.getByRole('button', { name: 'Play Tomas' }).first().tap();
@@ -147,6 +148,13 @@ try {
   await askQuestion('Was she ever afraid of anything?');
   await close();
   await shot(ana, 'village');
+  await ana.goBack(); // nothing open: leaves, and comes back
+  await ana.goto(base + '/v/' + id);
+  await askButton(ana).tap();
+  await ana.locator('dialog').waitFor();
+  await ana.goBack(); // the phone's back button only closes the panel
+  await ana.locator('dialog').waitFor({ state: 'detached' });
+  assert.ok(ana.url().endsWith(id));
   await ana.getByRole('button', { name: 'Family' }).tap();
   const [copy] = await Promise.all([ana.waitForEvent('download'), ana.getByText('Save a copy of everything').tap()]);
   assert.equal(copy.suggestedFilename(), 'istoryaha.zip');
@@ -157,16 +165,18 @@ try {
   const cousin = await open('/v/' + id, wide);
   await cousin.getByText('Tomas and Lena answered').waitFor();
   await shot(cousin, 'wide-village');
-  await cousin.getByRole('button', { name: /What did she do on Sundays/ }).click();
+  await cousin.getByRole('button', { name: /^What did she do on Sundays/ }).click();
   await cousin.getByText('also remembers').first().waitFor();
   await shot(cousin, 'wide-answers');
-  await cousin.getByRole('button', { name: 'Close' }).click();
+  await cousin.getByRole('button', { name: 'Rosa’s stories' }).click();
   await cousin.getByRole('button', { name: 'Ask a question' }).click();
   await cousin.getByLabel('Your name').waitFor(); // not known on this computer yet
-  await cousin.getByRole('button', { name: 'Close' }).click();
+  await shot(cousin, 'wide-ask');
+  await cousin.getByRole('button', { name: 'Rosa’s stories' }).click();
   await cousin.getByRole('button', { name: 'Family' }).click();
-  await cousin.getByRole('heading', { name: 'Family' }).waitFor();
+  await cousin.getByRole('heading', { name: 'Rosa’s family' }).waitFor();
   assert.equal(await cousin.getByText('Delete everything').count(), 0);
+  await shot(cousin, 'wide-family');
   await shot(await open('/', wide), 'wide-start');
   const wideTell = await open('/tell/' + (await tokenOf('Ben')), wide);
   await wideTell.getByText('That’s all right').waitFor();

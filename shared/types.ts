@@ -57,6 +57,8 @@ export interface Clip {
   token: string;
   mime: string;
   seconds: number;
+  /** How loud it was from start to end, as 48 digits in base 36. Empty if unknown. */
+  shape: string;
   createdAt: string;
   /** What the person was answering. */
   prompt: string;
@@ -90,7 +92,7 @@ export interface TellView {
   declined: boolean;
   clips: TellClip[];
 }
-export type TellClip = Pick<Clip, 'id' | 'seconds' | 'prompt'>;
+export type TellClip = Pick<Clip, 'id' | 'seconds' | 'shape' | 'prompt'>;
 
 export interface ClipReply {
   clip: TellClip;

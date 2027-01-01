@@ -1,19 +1,30 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Logo, Scene } from './art.tsx';
 import { Icon } from './Icon.tsx';
 
-/** A glass panel that comes up from the bottom, within reach of a thumb. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** On a phone, a panel from the bottom. On a wide screen, a page with the picture beside it. */
+export function Sheet({ about, label, onClose, children }: { about: string; label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (!ref.current!.open) ref.current!.showModal(); }, []);
+  const close = () => ref.current!.close();
   return (
-    <dialog ref={ref} className="glass" aria-label={title} onClose={onClose}
+    <dialog ref={ref} aria-label={label} onClose={onClose}
       onClick={(e) => {
         // A tap on the dimmed page above the panel closes it.
-        if (e.target === ref.current && e.clientY < ref.current!.getBoundingClientRect().top) ref.current!.close();
+        if (e.target === ref.current && e.clientY < ref.current!.getBoundingClientRect().top) close();
       }}>
-      <h2>{title}</h2>
-      {children}
-      <button className="close" aria-label="Close" onClick={() => ref.current!.close()}><Icon name="close" /></button>
+      <header className="top wide"><Logo /></header>
+      <Reader bar={<div className="bar"><button className="plain phone" onClick={close}>Close</button><span className="phone">About {about}</span><BackLink about={about} onClick={close} /></div>}>
+        {children}
+      </Reader>
     </dialog>
   );
+}
+
+export const BackLink = ({ about, onClick }: { about: string; onClick: () => void }) => (
+  <button className="plain wide" onClick={onClick}><Icon name="back" />{about}’s stories</button>
+);
+
+export function Reader({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+  return <div className="reader"><aside><Scene /></aside><div className="body">{bar}{children}</div></div>;
 }
