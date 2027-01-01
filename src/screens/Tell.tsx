@@ -1,9 +1,12 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { Clip, TellView } from '../../shared/types.ts';
+import type { TellClip, TellView } from '../../shared/types.ts';
 import { api, clock } from '../api.ts';
 import { Icon } from '../Icon.tsx';
 import { Player } from '../Player.tsx';
+import { ShareButton } from '../ShareButton.tsx';
 import { canRecord, MAX_SECONDS, useRecorder } from '../useRecorder.ts';
+
+type Step = 'hello' | 'answer' | 'next' | 'quiet' | 'thanks' | 'declined';
 
 /**
  * What a parent or aunt sees after tapping a link in a chat. One question, and
@@ -12,10 +15,10 @@ import { canRecord, MAX_SECONDS, useRecorder } from '../useRecorder.ts';
  */
 export function Tell({ token }: { token: string }) {
   const [view, setView] = useState<TellView | null>(null);
-  const [clips, setClips] = useState<Clip[]>([]);
+  const [clips, setClips] = useState<TellClip[]>([]);
   const [prompt, setPrompt] = useState('');
-  const [step, setStep] = useState<'hello' | 'answer' | 'next' | 'thanks'>('hello');
-  const [sending, setSending] = useState(false);
+  const [step, setStep] = useState<Step>('hello');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const rec = useRecorder();
 
@@ -23,8 +26,8 @@ export function Tell({ token }: { token: string }) {
     api.tell(token).then((v) => {
       setView(v);
       setClips(v.clips);
-      setPrompt(v.opener);
-      setStep(v.clips.length ? 'thanks' : v.consented ? 'answer' : 'hello');
+      setPrompt(v.prompt ?? v.opener);
+      setStep(v.declined ? 'declined' : v.clips.length ? (v.prompt ? 'next' : 'thanks') : v.consented ? 'answer' : 'hello');
     }, (e: Error) => setError(e.message));
   }, [token]);
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
@@ -39,34 +42,52 @@ export function Tell({ token }: { token: string }) {
 
   if (!view) return <main className="centred">{error ? <p role="alert">{error}</p> : <p>One moment…</p>}</main>;
 
-  async function attempt(run: () => Promise<void>) {
+  async function go(run: () => Promise<Step>) {
+    setBusy(true);
     setError('');
-    try { await run(); } catch (e) { setError((e as Error).message); }
+    try { setStep(await run()); } catch (e) { setError((e as Error).message); }
+    setBusy(false);
   }
-  const send = async () => {
-    setSending(true);
-    await attempt(async () => {
-      const { clip, next } = await api.sendClip(token, rec.recording!.blob, Math.round(rec.recording!.seconds), prompt);
-      setClips((c) => [...c, clip]);
-      rec.discard();
-      if (next) setPrompt(next);
-      setStep(next ? 'next' : 'thanks');
-    });
-    setSending(false);
-  };
-
-  const noMic = !canRecord() || rec.problem === 'missing';
+  const send = () => go(async () => {
+    const r = await api.sendClip(token, rec.recording!.blob, Math.round(rec.recording!.seconds));
+    setClips((c) => [...c, r.clip]);
+    rec.discard();
+    if (r.quiet) return 'quiet';
+    if (r.next) setPrompt(r.next);
+    return r.next ? 'next' : 'thanks';
+  });
+  const agree = () => go(async () => { await api.consent(token); return 'answer'; });
+  const finish = () => go(async () => { await api.done(token); return 'thanks'; });
+  const remove = (id: string, then: Step) => go(async () => {
+    await api.deleteClip(token, id);
+    const left = clips.filter((c) => c.id !== id);
+    setClips(left);
+    if (!left.length) setPrompt(view.opener);
+    return then;
+  });
   const message = error && <p className="error" role="alert">{error}</p>;
 
-  if (noMic && step !== 'thanks') return <OpenElsewhere question={prompt} />;
+  if ((!canRecord() || rec.problem === 'missing') && step !== 'thanks' && step !== 'declined') return <OpenElsewhere question={prompt} />;
 
   if (step === 'hello') return (
     <main className="tell">
-      <p className="lead">{view.askerName} asks about {view.about}</p>
-      <h1>{view.opener}</h1>
+      <p className="lead">{view.askedBy} asks about {view.about}</p>
+      <h1>{prompt}</h1>
       <p className="note">Your voice will be recorded. Anyone with the family link can hear it. Google’s AI listens and writes it down. You can delete it any time.</p>
       {message}
-      <div className="dock glass"><button className="main" onClick={() => attempt(async () => { await api.consent(token); setStep('answer'); })}>OK, I’ll answer</button></div>
+      <div className="dock glass">
+        <button className="main" disabled={busy} onClick={agree}>OK, I’ll answer</button>
+        <button className="other" disabled={busy} onClick={() => go(async () => { await api.decline(token); return 'declined'; })}>I don’t know</button>
+      </div>
+    </main>
+  );
+
+  if (step === 'declined') return (
+    <main className="tell">
+      <h1>That’s all right.</h1>
+      <p className="lead">{view.askedBy} can ask someone else.</p>
+      {message}
+      <div className="dock glass"><button className="other" disabled={busy} onClick={agree}>I remember something</button></div>
     </main>
   );
 
@@ -79,8 +100,8 @@ export function Tell({ token }: { token: string }) {
       <div className="dock glass">
         {rec.recording ? (
           <>
-            <button className="main" onClick={send} disabled={sending}>{sending ? 'Sending…' : `Send to ${view.askerName}`}</button>
-            <button className="other" onClick={rec.discard} disabled={sending}>Try again</button>
+            <button className="main" onClick={send} disabled={busy}>{busy ? 'Sending…' : `Send to ${view.askedBy}`}</button>
+            <button className="other" onClick={rec.discard} disabled={busy}>Try again</button>
           </>
         ) : (
           <div className="talk">
@@ -95,13 +116,25 @@ export function Tell({ token }: { token: string }) {
     </main>
   );
 
+  if (step === 'quiet') return (
+    <main className="tell">
+      <h1>I didn’t hear any words.</h1>
+      {message}
+      <div className="dock glass">
+        <button className="main" disabled={busy} onClick={() => remove(clips.at(-1)!.id, 'answer')}>Try again</button>
+        <button className="other" disabled={busy} onClick={finish}>Keep it anyway</button>
+      </div>
+    </main>
+  );
+
   if (step === 'next') return (
     <main className="tell">
       <p className="lead">Thank you. One more?</p>
       <h1>{prompt}</h1>
+      {message}
       <div className="dock glass">
-        <button className="main" onClick={() => setStep('answer')}>Answer</button>
-        <button className="other" onClick={() => setStep('thanks')}>I’m done</button>
+        <button className="main" disabled={busy} onClick={() => setStep('answer')}>Answer</button>
+        <button className="other" disabled={busy} onClick={finish}>I’m done</button>
       </div>
     </main>
   );
@@ -109,20 +142,21 @@ export function Tell({ token }: { token: string }) {
   return (
     <main className="tell">
       <h1>{clips.length ? `Thank you, ${view.personName}.` : 'Deleted.'}</h1>
-      <p className="lead">{clips.length ? `${view.askerName} can hear you now.` : 'Nothing is kept.'}</p>
+      <p className="lead">{clips.length ? `${view.askedBy} can hear you now.` : 'Nothing is kept.'}</p>
       {message}
       <ul className="told">
         {clips.map((c) => (
           <li key={c.id}>
             <p>{c.prompt}</p>
             <Player src={api.tellClipUrl(token, c.id)} seconds={c.seconds} label="your answer" />
-            <button className="plain delete" onClick={() => {
-              if (confirm('Delete this for everyone?')) void attempt(async () => { await api.deleteClip(token, c.id); setClips((x) => x.filter((y) => y.id !== c.id)); });
-            }}>Delete</button>
+            <button className="plain delete" disabled={busy} onClick={() => { if (confirm('Delete this for everyone?')) void remove(c.id, 'thanks'); }}>Delete</button>
           </li>
         ))}
       </ul>
-      {clips.length === 0 && <div className="dock glass"><button className="main" onClick={() => { setPrompt(view.opener); setStep('answer'); }}>Answer again</button></div>}
+      <div className="dock glass">
+        {clips.length ? <ShareButton label={`Tell ${view.askedBy}`} text={`I answered your question about ${view.about}.`} />
+          : <button className="main" onClick={() => setStep('answer')}>Answer again</button>}
+      </div>
     </main>
   );
 }
@@ -131,13 +165,14 @@ export function Tell({ token }: { token: string }) {
 function OpenElsewhere({ question }: { question: string }) {
   const [copied, setCopied] = useState(false);
   const browser = /iPhone|iPad/.test(navigator.userAgent) ? 'Safari' : 'Chrome';
-  const byHand = () => void window.prompt('Copy this link:', location.href);
   return (
     <main className="tell">
       <p className="lead">{question}</p>
       <h1>To answer, open this in {browser}.</h1>
       <p>Tap ••• above, then “Open in {browser}”. Or copy the link and paste it there.</p>
-      <div className="dock glass"><button className="main" onClick={() => (navigator.clipboard ? void navigator.clipboard.writeText(location.href).then(() => setCopied(true), byHand) : byHand())}>{copied ? 'Copied' : 'Copy link'}</button></div>
+      <div className="dock glass"><button className="main" onClick={async () => {
+        try { await navigator.clipboard.writeText(location.href); setCopied(true); } catch { window.prompt('Copy this link:', location.href); }
+      }}>{copied ? 'Copied' : 'Copy link'}</button></div>
     </main>
   );
 }

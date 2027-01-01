@@ -25,11 +25,11 @@ main { min-height: 100dvh; max-width: 32rem; margin: 0 auto; display: flex; flex
 /* The main action is always here, under the thumb */
 .dock { position: sticky; bottom: calc(.75rem + env(safe-area-inset-bottom)); margin: auto -.5rem .75rem; padding: .625rem;
   border-radius: calc(var(--round) + .625rem); display: grid; gap: .625rem; z-index: 1; }
-.main, .other { width: 100%; min-height: var(--tap); padding: .625rem 1.25rem; border: 0; border-radius: var(--round); font-weight: 700; overflow-wrap: anywhere; }
+.main, .other { display: grid; place-items: center; text-align: center; text-decoration: none; width: 100%; min-height: var(--tap); padding: .625rem 1.25rem; border: 0; border-radius: var(--round); font-weight: 700; overflow-wrap: anywhere; }
 .main { background: var(--press); color: var(--on-press); }
 .main:active { background: var(--press-down); }
 .other { background: var(--card); box-shadow: inset 0 0 0 2px var(--press); color: var(--press); }
-.plain { min-height: 3rem; padding: 0; border: 0; background: none; color: var(--press); font-weight: 700; text-align: left; }
+.plain { display: flex; align-items: center; text-decoration: none; min-height: 3rem; padding: 0; border: 0; background: none; color: var(--press); font-weight: 700; text-align: left; }
 .plain.delete { color: var(--stop); }
 
 form { display: grid; gap: var(--gap); }
@@ -37,12 +37,16 @@ label { display: grid; gap: .375rem; font-weight: 700; }
 input, textarea { width: 100%; min-height: var(--tap); padding: .75rem 1rem; border: 2px solid var(--field-line); border-radius: 1rem; background: var(--card); font-weight: 400; }
 textarea { resize: none; display: block; }
 
+/* A picture with everything else below it. Side by side on wide screens. */
+.split { padding: 0; gap: 0; }
+.split > section { flex: 1; display: flex; flex-direction: column; gap: var(--gap); padding: 1.25rem 1.25rem 0; }
+
 /* Start */
 .start form { flex: 1; display: flex; flex-direction: column; }
 .mine a { display: flex; align-items: center; min-height: var(--tap); font-weight: 700; color: var(--press); text-decoration: none; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 
 /* Art from src/art. Without it, a plain sky. */
-.scene { margin: calc(-1.5rem - env(safe-area-inset-top)) -1.25rem 0; height: min(17rem, 32dvh); background: linear-gradient(var(--sky), var(--page)); display: flex; align-items: flex-end; padding: 1rem; }
+.scene { height: min(17rem, 32dvh); background: linear-gradient(var(--sky), var(--page)); display: flex; align-items: flex-end; padding: 1rem; }
 .scene { background-size: cover; background-position: center 70%; }
 .plate { padding: .75rem 1.25rem; border-radius: var(--round); max-width: 100%; }
 
@@ -74,6 +78,10 @@ dialog > h2 { padding-right: 3.5rem; }
 .people .likely { box-shadow: inset 0 0 0 3px var(--press); }
 .people span { display: block; font-size: var(--size-note); color: var(--ink-2); }
 .said { padding: 1.125rem; border-radius: 1rem; background: var(--card); font-size: var(--size-question); line-height: 1.35; overflow-wrap: anywhere; }
+.names { display: grid; }
+.names li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1rem; min-height: 3rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.names span { color: var(--ink-2); font-size: var(--size-note); }
+.same { display: grid; gap: .5rem; padding: 1rem; border-radius: 1rem; background: var(--card); }
 .answers { display: grid; gap: 1.5rem; }
 .answers li { display: grid; gap: .5rem; }
 summary { min-height: 3rem; display: flex; align-items: center; color: var(--press); font-weight: 700; cursor: pointer; }
@@ -95,5 +103,30 @@ details p { margin-bottom: .75rem; overflow-wrap: anywhere; }
 .player i { height: .5rem; border-radius: 1rem; background: linear-gradient(var(--press) 0 0) no-repeat var(--line); background-size: var(--played) 100%; }
 .player span { font-variant-numeric: tabular-nums; }
 .player .error { grid-column: 1 / -1; }
+
+/* Wide screens: the picture stays on the left, the page scrolls on the right */
+@media (min-width: 56rem) {
+  .split { max-width: none; display: grid; grid-template-columns: minmax(20rem, 42%) 1fr; align-items: start; }
+  .split .scene { position: sticky; top: 0; height: 100dvh; padding: 2rem; }
+  .split > section { min-height: 100dvh; width: 100%; max-width: 46rem; margin: 0 auto; padding: 3.5rem 3rem 0; }
+  .start > section { justify-content: center; max-width: 36rem; padding-bottom: 3.5rem; }
+  .start form { flex: none; }
+  .start .dock { margin-top: 0; }
+  .village .dock { grid-template-columns: 2fr 1fr; bottom: 1.5rem; margin-bottom: 1.5rem; }
+  .village .dock .main:only-child { grid-column: 1 / -1; }
+  .card { transition: box-shadow .15s; }
+  .card:hover, .ideas button:hover, .people button:hover { box-shadow: inset 0 0 0 2px var(--press); }
+  .main:hover { background: var(--press-down); }
+
+  /* Panels come from the right */
+  dialog { margin: 0 0 0 auto; width: 34rem; max-width: none; height: 100dvh; max-height: none; border-radius: 2rem 0 0 2rem; padding: 2rem; animation-name: in; }
+  dialog[open] { align-content: start; }
+  .close { top: 1.5rem; right: 1.5rem; }
+  @keyframes in { from { transform: translateX(3rem); opacity: 0; } }
+
+  /* The person answering still gets one simple column */
+  .tell { max-width: 40rem; justify-content: center; }
+  .tell .dock { position: static; margin: 1rem 0 0; }
+}
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

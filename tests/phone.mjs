@@ -43,80 +43,153 @@ async function shot(page, name) {
 
 try {
   const ana = await open('/');
-  await shot(ana, '1-start');
+  await shot(ana, 'start');
   await ana.getByLabel('Their name').fill('Rosa');
   await ana.getByLabel('Your name').fill('Ana');
   await ana.getByRole('button', { name: 'Start', exact: true }).tap();
   await ana.getByText('What would you ask?').waitFor();
-
-  await ana.getByRole('button', { name: 'Ask a question' }).tap();
-  await shot(ana, '2-ask');
-  await ana.getByRole('button', { name: 'What made Rosa laugh?' }).tap();
-  await ana.getByRole('button', { name: 'Next' }).tap();
-  for (const [name, relation, language] of [['Tomas', 'Her eldest son', 'Cebuano'], ['Lena', 'Her neighbour for years', 'Cebuano']]) {
-    await ana.getByLabel('Name', { exact: true }).fill(name);
-    await ana.getByLabel(/^Who are they/).fill(relation);
-    await ana.getByLabel('Their language').fill(language);
-    await ana.getByRole('button', { name: 'Add', exact: true }).tap();
-    if (name === 'Tomas') await ana.getByRole('button', { name: 'Add someone' }).tap();
-  }
-  await ana.getByText('may remember').waitFor();
-  await shot(ana, '3-who');
-  await ana.getByRole('button', { name: 'Ask Tomas' }).tap();
-  await ana.getByRole('button', { name: 'Send to Tomas' }).waitFor();
-  await shot(ana, '4-send');
   const id = ana.url().split('/v/')[1];
-  const village = await (await fetch(`${base}/api/villages/${id}`)).json();
-  await ana.getByRole('button', { name: 'Close' }).tap();
-  for (const text of ['What did she cook on Sundays?', 'How did she meet Grandpa?', 'Was she ever afraid of anything?']) {
+  const village = async () => (await fetch(`${base}/api/villages/${id}`)).json();
+  const askQuestion = async (text) => {
     await ana.getByRole('button', { name: 'Ask a question' }).tap();
     await ana.getByRole('textbox').fill(text);
     await ana.getByRole('button', { name: 'Next' }).tap();
     await ana.getByRole('heading', { name: text }).waitFor();
-    await ana.getByRole('button', { name: 'Close' }).tap();
+  };
+  const close = () => ana.getByRole('button', { name: 'Close' }).tap();
+  const tokenOf = async (name) => {
+    const v = await village();
+    return v.questions[0].requests.find((r) => r.personId === v.people.find((p) => p.name === name).id).token;
+  };
+
+  await ana.getByRole('button', { name: 'Ask a question' }).tap();
+  await shot(ana, 'ask');
+  await close();
+  await askQuestion('What did she do on Sundays?');
+  for (const [name, relation] of [['Tomas', 'Her eldest son'], ['Lena', 'Her neighbour for years'], ['Ben', 'Her nephew']]) {
+    await ana.getByLabel('Name', { exact: true }).fill(name);
+    await ana.getByLabel(/^Who are they/).fill(relation);
+    await ana.getByLabel('Their language').fill('Cebuano');
+    await ana.getByRole('button', { name: 'Add', exact: true }).tap();
+    await ana.getByRole('button', { name: `Ask ${name}` }).waitFor();
+    if (name !== 'Ben') await ana.getByRole('button', { name: 'Add someone' }).tap();
   }
+  await ana.getByText('may have been there').waitFor();
+  await shot(ana, 'who');
+  await ana.getByRole('button', { name: 'Ask Tomas' }).tap();
+  await ana.getByRole('button', { name: 'Send to Tomas' }).waitFor();
+  await shot(ana, 'send');
+  await ana.getByRole('button', { name: 'Done' }).tap();
+  for (const name of ['Lena', 'Ben']) {
+    await ana.getByRole('button', { name: 'Ask someone else too' }).tap();
+    await ana.getByRole('button', { name: `Ask ${name}` }).tap();
+    await ana.getByRole('button', { name: 'Done' }).tap();
+  }
+  await shot(ana, 'waiting');
+  await close();
 
-  const papa = await open('/tell/' + village.questions[0].request.token);
-  await papa.getByRole('button', { name: 'OK, I’ll answer' }).waitFor();
-  await shot(papa, '5-teller');
-  await papa.getByRole('button', { name: 'OK, I’ll answer' }).tap();
-  await papa.getByRole('button', { name: 'Talk' }).tap();
-  await papa.getByText('Tap when done').waitFor();
-  await papa.waitForTimeout(2500);
-  await shot(papa, '6-recording');
-  await papa.getByRole('button', { name: 'Stop' }).tap();
-  await papa.getByRole('button', { name: 'Play your answer' }).waitFor();
-  await shot(papa, '7-review');
-  await papa.getByRole('button', { name: 'Send to Ana' }).tap();
-  await papa.getByText('What did she sing?').waitFor();
-  await shot(papa, '8-follow-up');
-  await papa.getByRole('button', { name: 'I’m done' }).tap();
-  await shot(papa, '9-thanks');
+  // Ben does not know.
+  const ben = await open('/tell/' + (await tokenOf('Ben')));
+  await ben.getByRole('button', { name: 'I don’t know' }).tap();
+  await ben.getByText('That’s all right').waitFor();
+  await shot(ben, 'declined');
 
-  await ana.getByText('Tomas answered').waitFor({ timeout: 9000 });
-  await shot(ana, '10-lit');
-  await ana.getByRole('button', { name: /What made Rosa laugh/ }).tap();
-  await ana.getByText('Read', { exact: true }).tap();
-  await shot(ana, '11-answer');
-  await ana.getByRole('button', { name: 'Play Tomas' }).tap();
-  await ana.waitForFunction(() => document.querySelector('audio').currentTime > 0.3);
+  // Tomas answers, and is asked one more.
+  const say = async (page) => {
+    await page.getByRole('button', { name: 'Talk' }).tap();
+    await page.getByText('Tap when done').waitFor();
+    await page.waitForTimeout(2200);
+  };
+  const tomas = await open('/tell/' + (await tokenOf('Tomas')));
+  await tomas.getByRole('button', { name: 'OK, I’ll answer' }).waitFor();
+  await shot(tomas, 'teller');
+  await tomas.getByRole('button', { name: 'OK, I’ll answer' }).tap();
+  await say(tomas);
+  await shot(tomas, 'recording');
+  await tomas.getByRole('button', { name: 'Stop' }).tap();
+  await tomas.getByRole('button', { name: 'Play your answer' }).waitFor();
+  await shot(tomas, 'review');
+  await tomas.getByRole('button', { name: 'Send to Ana' }).tap();
+  await tomas.getByText('What did she sing?').waitFor();
+  await shot(tomas, 'follow-up');
+  await tomas.reload(); // closing and coming back keeps the place
+  await tomas.getByText('What did she sing?').waitFor();
+  await tomas.getByRole('button', { name: 'I’m done' }).tap();
+  await tomas.getByText('Thank you, Tomas').waitFor();
+  await shot(tomas, 'thanks');
+
+  const lena = await open('/tell/' + (await tokenOf('Lena')));
+  await lena.getByRole('button', { name: 'OK, I’ll answer' }).tap();
+  await say(lena);
+  await lena.getByRole('button', { name: 'Stop' }).tap();
+  await lena.getByRole('button', { name: 'Send to Ana' }).tap();
+  await lena.getByRole('button', { name: 'I’m done' }).tap();
+
+  // Both remember the boat.
+  await ana.getByText('Tomas and Lena answered').waitFor({ timeout: 15000 });
+  await ana.waitForFunction(async (id) => (await (await fetch('/api/villages/' + id)).json()).links.length === 1, id, { timeout: 15000 });
+  await ana.reload();
+  await ana.getByRole('button', { name: /What did she do on Sundays/ }).tap();
+  await ana.getByText('also remembers: The blue boat').first().waitFor();
+  await shot(ana, 'answers');
+  await ana.getByRole('button', { name: 'Play Tomas' }).first().tap();
+  await ana.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => a.currentTime > 0.3));
+  await close();
+
+  // A new question that was already answered, and ideas that come from the stories.
+  await ana.getByRole('button', { name: 'Ask a question' }).tap();
+  await ana.getByRole('button', { name: 'Where did she row to?' }).waitFor();
+  await close();
+  await askQuestion('Did she sing?');
+  await ana.getByText('Already told').waitFor();
+  await shot(ana, 'already-told');
+  await close();
+  await askQuestion('Was she ever afraid of anything?');
+  await close();
+  await shot(ana, 'village');
+  await ana.getByRole('button', { name: 'Family' }).tap();
+  const [copy] = await Promise.all([ana.waitForEvent('download'), ana.getByText('Save a copy of everything').tap()]);
+  assert.equal(copy.suggestedFilename(), 'istoryaha.zip');
+  await shot(ana, 'family');
+
+  // A cousin with the family link, on a laptop.
+  const wide = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false };
+  const cousin = await open('/v/' + id, wide);
+  await cousin.getByText('Tomas and Lena answered').waitFor();
+  await shot(cousin, 'wide-village');
+  await cousin.getByRole('button', { name: /What did she do on Sundays/ }).click();
+  await cousin.getByText('also remembers').first().waitFor();
+  await shot(cousin, 'wide-answers');
+  await cousin.getByRole('button', { name: 'Close' }).click();
+  await cousin.getByRole('button', { name: 'Ask a question' }).click();
+  await cousin.getByLabel('Your name').waitFor(); // not known on this computer yet
+  await cousin.getByRole('button', { name: 'Close' }).click();
+  await cousin.getByRole('button', { name: 'Family' }).click();
+  await cousin.getByRole('heading', { name: 'Family' }).waitFor();
+  assert.equal(await cousin.getByText('Delete everything').count(), 0);
+  await shot(await open('/', wide), 'wide-start');
+  const wideTell = await open('/tell/' + (await tokenOf('Ben')), wide);
+  await wideTell.getByText('That’s all right').waitFor();
+  await wideTell.getByRole('button', { name: 'I remember something' }).click();
+  await wideTell.getByRole('button', { name: 'Talk' }).waitFor();
+  await shot(wideTell, 'wide-teller');
 
   // Inside a chat app's own browser there may be no microphone.
   const chat = await browser.newContext(phone);
   await chat.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }));
   const inChat = await chat.newPage();
-  await inChat.goto(base + '/tell/' + village.questions[0].request.token);
-  await papa.evaluate(() => {});
-  await inChat.getByText('Thank you, Tomas').waitFor();
-  const q2 = (await (await fetch(`${base}/api/villages/${id}`)).json()).questions[1];
-  const ask = await (await fetch(`${base}/api/villages/${id}/questions/${q2.id}/ask`, { method: 'POST', body: JSON.stringify({ personId: village.people[0].id }) })).json();
-  await inChat.goto(base + '/tell/' + ask.token);
+  await inChat.goto(base + '/tell/' + (await tokenOf('Ben')));
   await inChat.getByText('To answer, open this in').waitFor();
-  await shot(inChat, '12-no-microphone');
+  await shot(inChat, 'no-microphone');
 
   const narrow = await open('/v/' + id, { viewport: { width: 320, height: 568 } });
-  await narrow.getByText('Tomas answered').waitFor();
-  await shot(narrow, '13-small-phone');
+  await narrow.getByText('Tomas and Lena answered').waitFor();
+  await shot(narrow, 'small-phone');
+
+  ana.on('dialog', (d) => d.accept());
+  await ana.getByText('Delete everything').tap();
+  await ana.getByText('Who do you wish').waitFor();
+  assert.equal((await fetch(`${base}/api/villages/${id}`)).status, 404);
   assert.deepEqual(problems, []);
   console.log('The whole visit works.');
 } finally {

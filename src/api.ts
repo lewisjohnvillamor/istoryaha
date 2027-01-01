@@ -1,12 +1,12 @@
 import type { ClipReply, Person, Question, Request, TellView, Village } from '../shared/types.ts';
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const raw = body instanceof Blob;
   let res: Response;
   try {
     res = await fetch('/api' + path, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': raw ? body.type : 'application/json' },
+      headers: body === undefined ? headers : { ...headers, 'Content-Type': raw ? body.type : 'application/json' },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
@@ -19,37 +19,56 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  createVillage: (about: string, askerName: string) => call<Village>('POST', '/villages', { about, askerName }),
+  createVillage: (about: string) => call<Village & { ownerKey: string }>('POST', '/villages', { about }),
   village: (id: string) => call<Village>('GET', `/villages/${id}`),
+  deleteVillage: (id: string, ownerKey: string) => call<void>('DELETE', `/villages/${id}`, undefined, { 'X-Owner-Key': ownerKey }),
+  copyUrl: (id: string) => `/api/villages/${id}/copy`,
+  catchUp: (id: string) => call<{ more: boolean }>('POST', `/villages/${id}/catch-up`),
   addPerson: (id: string, p: Omit<Person, 'id'>) => call<Person>('POST', `/villages/${id}/people`, p),
-  addQuestion: (id: string, text: string) => call<Question>('POST', `/villages/${id}/questions`, { text }),
-  suggest: (id: string, q: string) => call<Pick<Question, 'suggestion'>>('POST', `/villages/${id}/questions/${q}/suggest`),
+  addQuestion: (id: string, text: string, askedBy: string) => call<Question>('POST', `/villages/${id}/questions`, { text, askedBy }),
+  removeQuestion: (id: string, q: string) => call<void>('DELETE', `/villages/${id}/questions/${q}`),
+  look: (id: string, q: string) => call<void>('POST', `/villages/${id}/questions/${q}/look`),
   ask: (id: string, q: string, personId: string) => call<Request>('POST', `/villages/${id}/questions/${q}/ask`, { personId }),
   clipUrl: (id: string, clip: string) => `/api/villages/${id}/clips/${clip}/audio`,
 
   tell: (token: string) => call<TellView>('GET', `/tell/${token}`),
   consent: (token: string) => call<void>('POST', `/tell/${token}/consent`),
-  sendClip: (token: string, audio: Blob, seconds: number, prompt: string) =>
-    call<ClipReply>('POST', `/tell/${token}/clips?${new URLSearchParams({ seconds: String(seconds), prompt })}`, audio),
+  decline: (token: string) => call<void>('POST', `/tell/${token}/decline`),
+  done: (token: string) => call<void>('POST', `/tell/${token}/done`),
+  sendClip: (token: string, audio: Blob, seconds: number) => call<ClipReply>('POST', `/tell/${token}/clips?seconds=${seconds}`, audio),
   deleteClip: (token: string, clip: string) => call<void>('DELETE', `/tell/${token}/clips/${clip}`),
   tellClipUrl: (token: string, clip: string) => `/api/tell/${token}/clips/${clip}/audio`,
 };
 
-/** Villages opened on this phone. Only a convenience: the link is what counts. */
-export function remembered(): { id: string; about: string }[] {
-  try {
-    const list = JSON.parse(localStorage.getItem('villages') ?? '[]');
-    return Array.isArray(list) ? list.filter((v) => v?.id && v?.about) : [];
-  } catch { return []; }
+/** What this phone remembers. The links are what count; losing this loses nothing but the right to delete. */
+interface Mine { id: string; about: string; ownerKey?: string }
+function read<T>(key: string, fallback: T): T {
+  try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
 }
-export function remember(v: { id: string; about: string }) {
-  try {
-    const rest = remembered().filter((x) => x.id !== v.id);
-    localStorage.setItem('villages', JSON.stringify([{ id: v.id, about: v.about }, ...rest].slice(0, 20)));
-  } catch { /* private browsing */ }
+function write(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing */ }
 }
+export function villages(): Mine[] {
+  const list = read<Mine[]>('villages', []);
+  return Array.isArray(list) ? list.filter((v) => v?.id && v?.about) : [];
+}
+export function remember(v: Mine) {
+  const old = villages().find((x) => x.id === v.id);
+  write('villages', [{ id: v.id, about: v.about, ownerKey: v.ownerKey ?? old?.ownerKey }, ...villages().filter((x) => x.id !== v.id)].slice(0, 20));
+}
+export const forget = (id: string) => write('villages', villages().filter((x) => x.id !== id));
+export const myName = () => String(read('name', ''));
+export const setMyName = (name: string) => write('name', name.trim());
 
 export function clock(seconds: number) {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Opens the phone's share menu, or copies. Returns true when it copied. */
+export async function share(text: string): Promise<boolean> {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return false; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
+  }
+  try { await navigator.clipboard.writeText(text); return true; } catch { window.prompt('Copy this:', text); return false; }
 }

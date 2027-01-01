@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { stateOf, type Person, type Question, type Village } from '../../shared/types.ts';
-import { api, remember } from '../api.ts';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { allClips, stateOf, type Question, type Village } from '../../shared/types.ts';
+import { api, forget, myName, remember, setMyName, villages } from '../api.ts';
 import { Scene, Window } from '../art.tsx';
-import { Icon } from '../Icon.tsx';
-import { Player } from '../Player.tsx';
+import { ShareButton } from '../ShareButton.tsx';
 import { Sheet } from '../Sheet.tsx';
+import { AddPerson, Detail } from './Detail.tsx';
 
 export function VillageScreen({ id }: { id: string }) {
   const [village, setVillage] = useState<Village | null>(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState<'ask' | { question: string } | null>(null);
+  const [open, setOpen] = useState<'ask' | 'family' | { question: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -30,58 +30,87 @@ export function VillageScreen({ id }: { id: string }) {
     return () => clearInterval(timer);
   }, [load]);
 
+  // Let Gemini compare new recordings with the old ones. Once per new recording.
+  const clips = village ? allClips(village) : [];
+  const due = clips.some((c) => !c.woven && c.failures < 3) ? clips.length : 0;
+  const caughtUp = useRef(0);
+  useEffect(() => {
+    if (!due || caughtUp.current === due) return;
+    caughtUp.current = due;
+    void (async () => {
+      try { while ((await api.catchUp(id)).more); await load(); } catch { /* next time */ }
+    })();
+  }, [due, id, load]);
+
   if (!village) return <main className="centred">{error ? <><p role="alert">{error}</p><a className="brand" href="/">Go to the start</a></> : <p>One moment…</p>}</main>;
 
-  const selected = typeof open === 'object' && open ? village.questions.find((q) => q.id === open.question) : undefined;
+  const nameOf = (p?: string) => village.people.find((x) => x.id === p)?.name ?? '';
+  const names = (all: string[]) => (all.length > 2 ? `${all.length} people` : all.join(' and '));
   const status = (q: Question) => {
-    const name = village.people.find((p) => p.id === (q.clips[0]?.personId ?? q.request?.personId))?.name ?? '';
-    return { dark: 'Choose who to ask', asked: `Waiting for ${name}`, lit: `${name} answered` }[stateOf(q)];
+    const voices = [...new Set([...q.clips.map((c) => c.personId), ...q.found.map((f) => clips.find((c) => c.id === f.clipId)?.personId)])].map(nameOf);
+    if (voices.length) return `${names(voices)} answered`;
+    const waiting = q.requests.filter((r) => !r.declinedAt).map((r) => nameOf(r.personId));
+    return waiting.length ? `Waiting for ${names(waiting)}` : 'Choose who to ask';
   };
+  const selected = open && typeof open === 'object' ? village.questions.find((q) => q.id === open.question) : undefined;
+  const close = () => setOpen(null);
 
   return (
-    <main className="village">
+    <main className="split village">
       <Scene><h1 className="plate glass">{village.about}</h1></Scene>
-      {error && <p className="error" role="alert">{error}</p>}
-      {village.questions.length === 0 && <p>What would you ask?</p>}
-      <ul className="cards">
-        {[...village.questions].reverse().map((q) => (
-          <li key={q.id}>
-            <button className={`card ${stateOf(q)}`} onClick={() => setOpen({ question: q.id })}>
-              <Window id={q.id} lit={stateOf(q) === 'lit'} />
-              <div><strong>{q.text}</strong><span>{status(q)}</span></div>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="dock glass"><button className="main" onClick={() => setOpen('ask')}>Ask a question</button></div>
+      <section>
+        {error && <p className="error" role="alert">{error}</p>}
+        {village.questions.length === 0 && <h2>What would you ask?</h2>}
+        <ul className="cards">
+          {[...village.questions].reverse().map((q) => (
+            <li key={q.id}>
+              <button className={`card ${stateOf(q)}`} onClick={() => setOpen({ question: q.id })}>
+                <Window id={q.id} lit={stateOf(q) === 'lit'} />
+                <div><strong>{q.text}</strong><span>{status(q)}</span></div>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="dock glass">
+          <button className="main" onClick={() => setOpen('ask')}>Ask a question</button>
+          {village.questions.length > 0 && <button className="other" onClick={() => setOpen('family')}>Family</button>}
+        </div>
+      </section>
 
-      {open === 'ask' && <AskSheet village={village} onClose={() => setOpen(null)} onAsked={async (q) => { await load(); setOpen({ question: q.id }); }} />}
-      {selected && (
-        <Sheet key={selected.id} title={selected.text} onClose={() => setOpen(null)}>
-          {stateOf(selected) === 'lit' ? <Answer village={village} question={selected} /> : <Choose village={village} question={selected} reload={load} />}
-        </Sheet>
-      )}
+      {open === 'ask' && <AskSheet village={village} onClose={close} onAsked={async (q) => { await load(); setOpen({ question: q.id }); }} />}
+      {open === 'family' && <FamilySheet village={village} onClose={close} reload={load} />}
+      {selected && <Sheet key={selected.id} title={selected.text} onClose={close}><Detail village={village} question={selected} reload={load} onRemoved={close} /></Sheet>}
     </main>
   );
 }
 
 function AskSheet({ village, onClose, onAsked }: { village: Village; onClose: () => void; onAsked: (q: Question) => Promise<void> }) {
   const [text, setText] = useState('');
+  const [known] = useState(myName);
+  const [name, setName] = useState(known);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const ideas = [`What made ${village.about} laugh?`, `What did ${village.about} love to cook?`, `When was ${village.about} brave?`];
+  const asked = new Set(village.questions.map((q) => q.text));
+  // Questions that grew out of real stories come first.
+  const ideas = [...village.wonders.map((w) => w.question), ...[`What made ${village.about} laugh?`, `What did ${village.about} love to cook?`, `When was ${village.about} brave?`]]
+    .filter((i) => !asked.has(i)).slice(0, 3);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError('');
-    try { await onAsked(await api.addQuestion(village.id, text)); } catch (e) { setError((e as Error).message); setBusy(false); }
+    try {
+      const q = await api.addQuestion(village.id, text, name);
+      setMyName(name);
+      await onAsked(q);
+    } catch (e) { setError((e as Error).message); setBusy(false); }
   }
   return (
     <Sheet title="Your question" onClose={onClose}>
       <form onSubmit={submit}>
         <textarea aria-label="Your question" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={300} required />
-        {!text && <div className="ideas">{ideas.map((i) => <button type="button" key={i} onClick={() => setText(i)}>{i}</button>)}</div>}
+        {!text && ideas.length > 0 && <div className="ideas">{ideas.map((i) => <button type="button" key={i} onClick={() => setText(i)}>{i}</button>)}</div>}
+        {!known && <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoComplete="given-name" /></label>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="main" disabled={busy}>{busy ? 'One moment…' : 'Next'}</button>
       </form>
@@ -89,128 +118,25 @@ function AskSheet({ village, onClose, onAsked }: { village: Village; onClose: ()
   );
 }
 
-/** Who should be asked, and the link to send them. */
-function Choose({ village, question, reload }: { village: Village; question: Question; reload: () => Promise<unknown> }) {
-  const [adding, setAdding] = useState(village.people.length === 0);
-  const [changing, setChanging] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const [busy, setBusy] = useState('');
+function FamilySheet({ village, onClose, reload }: { village: Village; onClose: () => void; reload: () => Promise<unknown> }) {
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
-  const { request, suggestion } = question;
-
-  async function think() {
-    setThinking(true);
-    await api.suggest(village.id, question.id).then(reload, () => {});
-    setThinking(false);
-  }
-  // With one person there is nothing to choose between.
-  const shouldThink = !request && !suggestion && village.people.length > 1;
-  useEffect(() => { if (shouldThink) void think(); }, [shouldThink, village.people.length]); // eslint-disable-line
-
-  async function ask(p: Person) {
-    setBusy(p.id);
-    setError('');
-    try {
-      await api.ask(village.id, question.id, p.id);
-      await reload();
-      setChanging(false);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy('');
-  }
-
-  if (request && !changing) {
-    const person = village.people.find((p) => p.id === request.personId)!;
-    return <Share village={village} person={person} opener={request.opener} url={`${location.origin}/tell/${request.token}`} onChange={() => setChanging(true)} />;
-  }
-  if (adding) return <AddPerson village={village} onAdded={async () => { await reload(); setAdding(false); }} />;
-
-  const people = [...village.people].sort((a, b) => Number(b.id === suggestion?.personId) - Number(a.id === suggestion?.personId));
+  const ownerKey = villages().find((v) => v.id === village.id)?.ownerKey;
+  if (adding) return <Sheet title="Who knew them?" onClose={onClose}><AddPerson village={village} onAdded={async () => { await reload(); setAdding(false); }} /></Sheet>;
   return (
-    <>
-      <p aria-live="polite">{busy ? 'One moment…' : thinking ? 'Thinking who might know…' : 'Who might know?'}</p>
-      <ul className="people">
-        {people.map((p) => {
-          const likely = p.id === suggestion?.personId;
-          return (
-            <li key={p.id}>
-              <button className={likely ? 'likely' : ''} disabled={!!busy} onClick={() => ask(p)} aria-label={`Ask ${p.name}`}>
-                <div><strong>{p.name}</strong><span>{likely ? suggestion.reason : p.relation}</span></div>
-                <Icon name="go" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+    <Sheet title="Family" onClose={onClose}>
+      <ShareButton label="Invite family to ask" text={`Come and ask about ${village.about}, and hear the answers: ${location.origin}/v/${village.id}`} />
+      <p className="note">Anyone with this link can ask and hear everything.</p>
+      {village.people.length > 0 && <ul className="names">{village.people.map((p) => <li key={p.id}><strong>{p.name}</strong><span>{p.relation}</span></li>)}</ul>}
+      <button className="plain" onClick={() => setAdding(true)}>Add someone who can answer</button>
+      {allClips(village).length > 0 && <a className="plain" href={api.copyUrl(village.id)} download>Save a copy of everything</a>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="plain" onClick={() => setAdding(true)}>Add someone</button>
-    </>
-  );
-}
-
-function AddPerson({ village, onAdded }: { village: Village; onAdded: () => Promise<void> }) {
-  const [form, setForm] = useState({ name: '', relation: '', language: '' });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const field = (k: keyof typeof form) => ({ value: form[k], required: true, onChange: (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value }) });
-  return (
-    <form onSubmit={async (e) => {
-      e.preventDefault();
-      setBusy(true);
-      setError('');
-      try { await api.addPerson(village.id, form); await onAdded(); } catch (e) { setError((e as Error).message); setBusy(false); }
-    }}>
-      <p>Who could tell you?</p>
-      <label>Name<input {...field('name')} maxLength={60} autoComplete="off" /></label>
-      <label>Who are they to {village.about}?<input {...field('relation')} maxLength={120} autoComplete="off" /></label>
-      <label>Their language<input {...field('language')} maxLength={40} autoComplete="off" /></label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="main" disabled={busy}>{busy ? 'One moment…' : 'Add'}</button>
-    </form>
-  );
-}
-
-function Share({ village, person, opener, url, onChange }: { village: Village; person: Person; opener: string; url: string; onChange: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const text = `${person.name}, I have a question about ${village.about}. Would you tell me, in your own voice? ${url}`;
-  async function copy() {
-    await navigator.clipboard.writeText(text).then(() => setCopied(true), () => window.prompt('Copy this message:', text));
-  }
-  async function share() {
-    if (!navigator.share) return copy();
-    await navigator.share({ text }).catch((e: Error) => { if (e.name !== 'AbortError') void copy(); });
-  }
-  return (
-    <>
-      <p className="lead">{person.name} will see:</p>
-      <p className="said">{opener}</p>
-      <button className="main" onClick={share}>{copied ? 'Copied. Paste it in a chat' : `Send to ${person.name}`}</button>
-      <button className="plain" onClick={onChange}>Ask someone else</button>
-    </>
-  );
-}
-
-function Answer({ village, question }: { village: Village; question: Question }) {
-  return (
-    <ol className="answers">
-      {question.clips.map((clip) => {
-        const person = village.people.find((p) => p.id === clip.personId);
-        const n = clip.notes;
-        return (
-          <li key={clip.id}>
-            <p className="lead">{person?.name}{n?.title ? `: ${n.title}` : ''}</p>
-            <Player src={api.clipUrl(village.id, clip.id)} seconds={clip.seconds} label={person?.name ?? 'this story'} />
-            {n?.transcript && (
-              <details><summary>Read</summary>
-                <p>{n.transcript}</p>
-                {n.english && n.english !== n.transcript && <p lang="en"><b>English:</b> {n.english}</p>}
-                <p className="note">Written by AI. It may have mistakes.</p>
-              </details>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+      {ownerKey && (
+        <button className="plain delete" onClick={async () => {
+          if (!confirm(`Delete everything about ${village.about}, with every recording, for the whole family? This cannot be undone.`)) return;
+          try { await api.deleteVillage(village.id, ownerKey); forget(village.id); location.assign('/'); } catch (e) { setError((e as Error).message); }
+        }}>Delete everything</button>
+      )}
+    </Sheet>
   );
 }
