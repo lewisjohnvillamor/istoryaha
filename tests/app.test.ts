@@ -288,21 +288,22 @@ describe('when Gemini is not there', () => {
 
   it('moves on to the next model when one is out of quota', async () => {
     const used: string[] = [];
+    const code: Record<string, number> = { small: 429, busy: 503, spare: 400 };
     const server = createServer((q, r) => {
       let body = '';
       q.on('data', (d) => { body += d; }).on('end', () => {
         const { model } = JSON.parse(body) as { model: string };
         used.push(model);
-        r.writeHead(model === 'small' ? 429 : 500, { 'content-type': 'application/json' });
+        r.writeHead(code[model]!, { 'content-type': 'application/json' });
         r.end('{"error":{"message":"Please retry in 51s"}}');
       });
     }).listen(0);
-    const g = new Gemini('k', ['small', 'spare'], `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    const g = new Gemini('k', ['small', 'busy', 'spare'], `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
     const open = () => g.open({ about: 'Rosa' } as Village, 'q', { name: 'a', relation: 'b', language: 'c' } as Person).catch(() => {});
     await open();
     await open();
     server.close();
-    expect(used).toEqual(['small', 'spare', 'spare']);
+    expect(used).toEqual(['small', 'busy', 'spare', 'spare']);
   });
 
   it('does not send a question that lost the name of the person it is about', async () => {

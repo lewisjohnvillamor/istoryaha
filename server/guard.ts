@@ -29,3 +29,9 @@ export function waitAsked(e: unknown): number | null {
   // Never longer than ten minutes, in case the quota is raised meanwhile.
   return Math.min(600_000, Math.max(20_000, ms));
 }
+
+/** The model is overloaded or too slow. Another one may do. */
+export function isBusy(e: unknown): boolean {
+  const { status, message = '' } = e as { status?: number; message?: string };
+  return status === 500 || status === 503 || status === 504 || /^50[034]\b|timed? ?out/i.test(message);
+}

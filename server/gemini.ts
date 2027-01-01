@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { fullName, isLang } from '../shared/languages.ts';
-import { waitAsked } from './guard.ts';
+import { isBusy, waitAsked } from './guard.ts';
 import { allClips, type Clip, type ClipNotes, type Found, type Link, type Person, type Village, type Wonder } from '../shared/types.ts';
 
 /** What Gemini does for a village. Tests use a stand-in with the same shape. */
@@ -52,28 +52,26 @@ function told(v: Village, except?: string) {
  * In order of preference. Each model has a daily quota of its own. On the free
  * tier the Lite models allow 500 requests a day, and the larger one only 20.
  */
-/** Listening is the hardest part, so the stronger models come first while they have quota. */
-export const LISTENERS = ['gemini-3.8-flash', 'gemini-3.6-flash'];
 export const MODELS = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite gemini-3.1-flash-lite').trim().split(/\s+/);
 
 export class Gemini implements Brain {
   private ai: GoogleGenAI;
-  /** Models that are out of quota, and until when. */
+  /** Models that are out of quota or too busy, and until when. */
   private rests = new Map<string, { until: number; error: unknown }>();
-  constructor(apiKey: string, private models: string[] = MODELS, baseUrl?: string, private listeners = process.env.GEMINI_MODEL ? [] : LISTENERS) {
+  constructor(apiKey: string, private models: string[] = MODELS, baseUrl?: string) {
     this.ai = new GoogleGenAI({ apiKey, ...(baseUrl && { httpOptions: { baseUrl } }) });
   }
 
-  /** Uses the first model that has quota left. Other errors are not tried again. */
+  /** Uses the first model that has quota left and is not too busy. Other errors are not tried again. */
   private async json(prompt: string, schema: Record<string, unknown>, audio?: { data: string; mime: string }) {
     let last: unknown;
-    for (const model of audio ? [...this.listeners, ...this.models] : this.models) {
+    for (const model of this.models) {
       const rest = this.rests.get(model);
       if (rest && rest.until > Date.now()) { last = rest.error; continue; }
       try {
         return await this.ask(model, prompt, schema, audio);
       } catch (error) {
-        const wait = waitAsked(error);
+        const wait = waitAsked(error) ?? (isBusy(error) ? 30_000 : null);
         if (wait === null) throw error;
         this.rests.set(model, { until: Date.now() + wait, error });
         last = error;
@@ -94,7 +92,7 @@ export class Gemini implements Brain {
       response_format: { type: 'text', mime_type: 'application/json', schema },
       generation_config: { thinking_level: 'low' }, // somebody is waiting
     // No quiet retries: each one uses up the quota, and the recording is safe anyway.
-    }, { maxRetries: 0, timeout: 45_000 });
+    }, { maxRetries: 0, timeout: 20_000 });
     return JSON.parse(interaction.output_text ?? '') as Record<string, unknown>;
   }
 
@@ -130,13 +128,15 @@ ${askable.map((p) => `person ${p.id}: ${text(p.name)}, ${text(p.relation)}`).joi
 Write that question for ${text(person.name)} (${text(person.relation)}) to answer.
 Language: ${isLang(person.language) ? fullName(person.language) : text(person.language)}.
 
-- It is about ${text(v.about)}, never about ${text(person.name)}. Words like "he", "she" or "they" in the question mean ${text(v.about)}. Use that name in the question, spelled exactly as it is here, in the same letters.
+- It is about ${text(v.about)}, never about ${text(person.name)}. Words like "he", "she" or "they" in the question mean ${text(v.about)}. Use that name in the question, spelled as it is here, and repeat it in name_as_written the way you wrote it.
 - Same meaning. Do not add a detail, a time or a place that was not asked for.
 - One question, in one or two short sentences of everyday speech, polite enough for an elder.
 - Do not greet, do not use the name of the person answering, and do not use family words or titles.`,
-        object({ question: str }),
+        object({ question: str, name_as_written: str }),
       );
-      const asked = String(out.question).trim();
+      const asked = String(out.question).trim(), written = String(out.name_as_written ?? '').trim();
+      // Hindi and Chinese may write it in their own letters.
+      if (/^(hi|zh)$/.test(person.language) && written.length > 1 && asked.includes(written)) return asked;
       // Without the name it may have turned into a question about the wrong person.
       if (asked.toLowerCase().includes(v.about.toLowerCase())) return asked;
     }
