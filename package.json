@@ -1,0 +1,38 @@
+{
+  "name": "istoryaha",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "tsx watch --env-file-if-exists=.env server/main.ts",
+    "dev:web": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx --env-file-if-exists=.env server/main.ts",
+    "test": "vitest run",
+    "check": "npm run build && npm test",
+    "check:gemini": "tsx --env-file-if-exists=.env scripts/check-gemini.ts"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "^6.0.1",
+    "@google/genai": "^3.12.0",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.18"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
