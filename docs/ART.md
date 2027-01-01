@@ -31,16 +31,17 @@ window sign, which is fine for testing.
 
 ## The pictures
 
-### 1. `scene` (1200 × 1000)
+### 1. `scene` (square, 1200 px or larger)
 
 > A small hillside neighbourhood above a calm sea, early evening, seen from a
-> little way off. Seven or eight modest wooden houses with tin roofs at different
-> heights, washing on a line, a leaning fence, a path worn into the grass, a
-> mango tree. Overcast, soft, even light. All windows are dark except one, far to
-> the right. Large empty pale sky in the top third. The lower left is plain grass
-> with nothing important in it.
+> little way off. Six or seven modest wooden houses with tin roofs at different
+> heights, grouped in the middle of the picture, washing on a line, a leaning
+> fence, a path worn into the grass, one big leafy tree. Overcast, soft, even
+> light. All windows are dark except one, near the centre. The top quarter is
+> empty pale sky. The bottom quarter is plain grass with nothing important in it.
 
-The name sits over the lower left, so that corner must stay quiet.
+Phones cut off the top and bottom, and laptops cut off the sides, so everything
+that matters is in the middle. The name sits over the lower left.
 
 ### 2 to 4. Dark houses (600 × 600 each)
 
@@ -49,7 +50,7 @@ window is large, in the middle, and dark. Plain pale background."*
 
 - `house-1-dark`
   > A low wooden house on short posts, tin roof with one patched sheet, a sliding
-  > window of small shell panes, a broom leaning by the door.
+  > window with small glass panes, a broom leaning by the door.
 - `house-2-dark`
   > A narrow two-storey house, painted long ago in grey green and now faded, a
   > wooden shutter propped open with a stick, three plants in old cooking-oil tins.
