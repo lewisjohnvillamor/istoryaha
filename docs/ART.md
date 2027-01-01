@@ -1,8 +1,12 @@
 # Artwork: what to make, and the prompts
 
-Put each file in `src/art` with exactly the name below (`.webp`, `.png` or
-`.jpg`). It appears by itself. Until then the app shows a plain sky and a simple
-window sign, which is fine for testing.
+The paintings were made with ChatGPT from the prompts below, and are kept in
+`docs/art`. `python3 scripts/art.py` turns them into the small pictures the app
+uses, the phone icon, and the preview that chat apps show under a link. It also
+lights the windows: a lamp alone could not be seen at the size of a thumb.
+
+To change a picture, replace the `.png` in `docs/art` and run the script again. If
+a house changes, its crop in the script has to change too.
 
 ## Before you start
 
