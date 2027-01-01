@@ -1,0 +1,21 @@
+/** Counts events per key inside a moving window of time. Kept in memory. */
+export class Limiter {
+  private hits = new Map<string, number[]>();
+  constructor(private max: number, private windowMs: number, private now: () => number = Date.now) {}
+
+  allow(key: string): boolean {
+    const from = this.now() - this.windowMs;
+    if (this.hits.size > 5000) for (const [k, t] of this.hits) if (t.at(-1)! < from) this.hits.delete(k);
+    const recent = (this.hits.get(key) ?? []).filter((t) => t > from);
+    const ok = recent.length < this.max;
+    if (ok) recent.push(this.now());
+    this.hits.set(key, recent);
+    return ok;
+  }
+}
+
+export function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('took too long')), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}

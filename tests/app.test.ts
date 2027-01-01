@@ -1,156 +1,310 @@
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { unzipSync, strFromU8 } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp, LIMITS } from '../server/app.ts';
-import type { Brain } from '../server/gemini.ts';
+import { createApp, LIMITS, type Options } from '../server/app.ts';
+import { isQuote, type Brain } from '../server/gemini.ts';
+import { Limiter } from '../server/guard.ts';
 import { FileStore } from '../server/store.ts';
 import { stateOf, type Person, type Question, type Village } from '../shared/types.ts';
 import { FakeBrain } from './fakes.ts';
 
-let root: string, brain: FakeBrain, app: ReturnType<typeof createApp>;
+type App = ReturnType<typeof createApp>;
+let root: string, brain: FakeBrain, app: App;
 const voice = new Uint8Array(4000).fill(7);
+const make = (o: Partial<Options> = {}) => createApp({ store: new FileStore(root), brain, log: () => {}, address: () => String(Math.random()), ...o });
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'istoryaha-'));
   brain = new FakeBrain();
-  app = createApp({ store: new FileStore(root), brain, log: () => {} });
+  app = make();
 });
-const call = async (method: string, path: string, body?: unknown, to = app) => {
-  const res = await to.request(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const call = async (method: string, path: string, body?: unknown, to = app, headers: Record<string, string> = {}) => {
+  const res = await to.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const t = await res.text();
   return { status: res.status, body: t ? JSON.parse(t) : null };
 };
 const record = (token: string, data: Uint8Array = voice, type = 'audio/mp4;codecs=mp4a.40.2', to = app) =>
   to.request(`/api/tell/${token}/clips?seconds=12`, { method: 'POST', body: data as BodyInit, headers: { 'content-type': type } });
+const load = async (id: string, to = app): Promise<Village> => (await call('GET', `/api/villages/${id}`, undefined, to)).body;
 
 async function setUp(to = app) {
-  const v: Village = (await call('POST', '/api/villages', { about: 'Rosa', askerName: 'Ana' }, to)).body;
-  const p: Person = (await call('POST', `/api/villages/${v.id}/people`, { name: 'Tomas', relation: 'her eldest son', language: 'Cebuano' }, to)).body;
-  const q: Question = (await call('POST', `/api/villages/${v.id}/questions`, { text: 'What made her laugh?' }, to)).body;
-  const { token } = (await call('POST', `/api/villages/${v.id}/questions/${q.id}/ask`, { personId: p.id }, to)).body;
-  return { v, p, q, token: token as string };
+  const v = (await call('POST', '/api/villages', { about: 'Rosa' }, to)).body as Village & { ownerKey: string };
+  const at = `/api/villages/${v.id}`;
+  const person = async (name: string): Promise<Person> => (await call('POST', `${at}/people`, { name, relation: 'her child', language: 'Cebuano' }, to)).body;
+  const question = async (text: string): Promise<Question> => (await call('POST', `${at}/questions`, { text, askedBy: 'Ana' }, to)).body;
+  const ask = async (q: Question, p: Person): Promise<string> => (await call('POST', `${at}/questions/${q.id}/ask`, { personId: p.id }, to)).body.token;
+  const answer = async (q: Question, p: Person) => {
+    const token = await ask(q, p);
+    await call('POST', `/api/tell/${token}/consent`, undefined, to);
+    return { token, ...(await (await record(token, voice, undefined, to)).json()) };
+  };
+  const catchUp = async () => { while ((await call('POST', `${at}/catch-up`, undefined, to)).body.more); };
+  const tomas = await person('Tomas'), lena = await person('Lena'), laugh = await question('What made her laugh?');
+  return { v, at, person, question, ask, answer, catchUp, tomas, lena, laugh };
 }
-const load = async (id: string, to = app): Promise<Village> => (await call('GET', `/api/villages/${id}`, undefined, to)).body;
 
 describe('from a question to a lit window', () => {
   it('goes dark, asked, lit', async () => {
-    const { v, p, q, token } = await setUp();
+    const s = await setUp();
+    await call('POST', `${s.at}/questions/${s.laugh.id}/look`);
+    let q = (await load(s.v.id)).questions[0]!;
     expect(stateOf(q)).toBe('dark');
-    const s = await call('POST', `/api/villages/${v.id}/questions/${q.id}/suggest`);
-    expect(s.body.suggestion.personId).toBe(p.id);
-    expect(stateOf((await load(v.id)).questions[0]!)).toBe('asked');
-
-    const view = (await call('GET', `/api/tell/${token}`)).body;
-    expect(view).toMatchObject({ askerName: 'Ana', about: 'Rosa', opener: 'Tell me: What made her laugh?', consented: false });
+    expect(q.suggestion).toEqual({ personId: s.tomas.id, reason: 'Tomas may have been there.' });
+    const token = await s.ask(s.laugh, s.tomas);
+    expect(stateOf((await load(s.v.id)).questions[0]!)).toBe('asked');
+    expect((await call('GET', `/api/tell/${token}`)).body).toMatchObject({ askedBy: 'Ana', about: 'Rosa', personName: 'Tomas', prompt: 'What made her laugh?', consented: false });
     await call('POST', `/api/tell/${token}/consent`);
-    const res = await record(token);
-    expect(res.status).toBe(201);
-    expect((await res.json()).next).toBe('What did she sing?');
-
-    const lit = (await load(v.id)).questions[0]!;
-    expect(stateOf(lit)).toBe('lit');
-    expect(lit.clips[0]!.notes!.title).toBe('Singing in the kitchen');
-    const audio = await app.request(`/api/villages/${v.id}/clips/${lit.clips[0]!.id}/audio`);
+    expect(await (await record(token)).json()).toMatchObject({ next: 'What did she sing?', quiet: false });
+    q = (await load(s.v.id)).questions[0]!;
+    expect(stateOf(q)).toBe('lit');
+    const audio = await app.request(`${s.at}/clips/${q.clips[0]!.id}/audio`);
     expect(new Uint8Array(await audio.arrayBuffer())).toEqual(voice);
-    expect(audio.headers.get('content-type')).toBe('audio/mp4');
   });
 
-  it('passes earlier answers on and stops at the limit', async () => {
-    const { token } = await setUp();
-    await call('POST', `/api/tell/${token}/consent`);
-    let next: string | null = '';
-    for (let i = 0; i < LIMITS.clipsPerQuestion; i++) next = (await (await record(token)).json()).next;
+  it('lets several people answer, and their links never cancel each other', async () => {
+    const s = await setUp();
+    const first = await s.ask(s.laugh, s.tomas);
+    await s.answer(s.laugh, s.lena);
+    expect((await call('GET', `/api/tell/${first}`)).status).toBe(200);
+    expect(await s.ask(s.laugh, s.tomas)).toBe(first);
+    await s.answer(s.laugh, s.tomas);
+    expect((await load(s.v.id)).questions[0]!.clips.map((c) => c.personId)).toEqual([s.lena.id, s.tomas.id]);
+  });
+
+  it('remembers where a conversation stopped', async () => {
+    const s = await setUp();
+    const { token } = await s.answer(s.laugh, s.tomas);
+    expect((await call('GET', `/api/tell/${token}`)).body.prompt).toBe('What did she sing?');
+    await record(token);
+    expect((await load(s.v.id)).questions[0]!.clips[1]!.prompt).toBe('What did she sing?');
+    expect(brain.heard[1]!.earlier).toEqual([brain.says[0]]);
+    await call('POST', `/api/tell/${token}/done`);
+    expect((await call('GET', `/api/tell/${token}`)).body.prompt).toBeNull();
+  });
+
+  it('stops asking at the limit', async () => {
+    const s = await setUp();
+    let { token, next } = await s.answer(s.laugh, s.tomas);
+    for (let i = 1; i < LIMITS.clipsPerRequest; i++) next = (await (await record(token)).json()).next;
     expect(next).toBeNull();
-    expect(brain.heard[1]!.earlier).toEqual(['She sang while she cooked.']);
     expect((await record(token)).status).toBe(400);
   });
 });
 
-describe('the teller stays in control', () => {
+describe('what was already told', () => {
+  it('finds an answer in another question', async () => {
+    const s = await setUp();
+    const { clip } = await s.answer(s.laugh, s.tomas);
+    const q = await s.question('Did she sing?');
+    await call('POST', `${s.at}/questions/${q.id}/look`);
+    const found = (await load(s.v.id)).questions[1]!;
+    expect(found.found).toEqual([{ clipId: clip.id, quote: 'she sang while she rowed' }]);
+    expect(stateOf(found)).toBe('lit');
+  });
+
+  it('links two people who remember the same thing, and keeps only real quotes', async () => {
+    const s = await setUp();
+    const a = await s.answer(s.laugh, s.tomas), b = await s.answer(s.laugh, s.lena);
+    await s.catchUp();
+    const v = await load(s.v.id);
+    expect(v.links).toHaveLength(1);
+    expect([v.links[0]!.a, v.links[0]!.b].sort()).toEqual([a.clip.id, b.clip.id].sort());
+    expect(v.wonders.map((w) => w.question)).toEqual(['Where did she row to?']); // once, and not the made-up one
+    await s.question('Where did she row to?');
+    expect((await load(s.v.id)).wonders).toEqual([]);
+  });
+
+  it('checks quotes', () => {
+    const said = 'Every Sunday, she took us out in the small blue boat.';
+    expect(isQuote('every sunday she took us', said)).toBe(true);
+    expect(isQuote('she took us out to sea', said)).toBe(false);
+    expect(isQuote('boat', said)).toBe(false);
+    expect(isQuote('very Sunday she took', said)).toBe(false);
+    expect(isQuote('anything at all', undefined)).toBe(false);
+  });
+});
+
+describe('the person answering stays in control', () => {
   it('cannot be recorded before agreeing', async () => {
-    const { v, token } = await setUp();
-    expect((await record(token)).status).toBe(403);
-    expect((await load(v.id)).questions[0]!.clips).toEqual([]);
+    const s = await setUp();
+    expect((await record(await s.ask(s.laugh, s.tomas))).status).toBe(403);
+    expect((await load(s.v.id)).questions[0]!.clips).toEqual([]);
   });
 
-  it('can delete a recording, sound and all', async () => {
-    const { v, token } = await setUp();
+  it('can say they do not know, and change their mind', async () => {
+    const s = await setUp();
+    const token = await s.ask(s.laugh, s.tomas);
+    await call('POST', `/api/tell/${token}/decline`);
+    await call('POST', `${s.at}/questions/${s.laugh.id}/look`);
+    let q = (await load(s.v.id)).questions[0]!;
+    expect(stateOf(q)).toBe('dark');
+    expect(q.suggestion!.personId).toBe(s.lena.id);
     await call('POST', `/api/tell/${token}/consent`);
-    const { clip } = await (await record(token)).json();
-    expect((await call('DELETE', `/api/tell/${token}/clips/${clip.id}`)).status).toBe(204);
-    expect(stateOf((await load(v.id)).questions[0]!)).toBe('asked');
-    expect(await readdir(join(root, v.id))).toEqual(['village.json']);
+    expect((await record(token)).status).toBe(201);
+    q = (await load(s.v.id)).questions[0]!;
+    expect(stateOf(q)).toBe('lit');
+    expect((await call('POST', `/api/tell/${token}/decline`)).status).toBe(400);
   });
 
-  it('sees only their own question, and never the village link', async () => {
-    const { v, token } = await setUp();
-    await call('POST', `/api/villages/${v.id}/questions`, { text: 'A private question' });
+  it('can delete a recording, and everything that quoted it', async () => {
+    const s = await setUp();
+    const { token, clip } = await s.answer(s.laugh, s.tomas);
+    await s.answer(s.laugh, s.lena);
+    await s.catchUp();
+    const q = await s.question('Did she sing?');
+    await call('POST', `${s.at}/questions/${q.id}/look`);
+    expect((await call('DELETE', `/api/tell/${token}/clips/${clip.id}`)).status).toBe(204);
+    expect(JSON.stringify(await load(s.v.id))).not.toContain(clip.id);
+    expect(await readdir(join(root, 'villages', s.v.id))).toHaveLength(2);
+    expect((await call('GET', `/api/tell/${token}`)).body.prompt).toBe('What made her laugh?');
+  });
+
+  it('sees only their own part', async () => {
+    const s = await setUp();
+    const { clip } = await s.answer(s.laugh, s.lena);
+    const token = await s.ask(s.laugh, s.tomas);
     const raw = JSON.stringify((await call('GET', `/api/tell/${token}`)).body);
-    expect(raw).not.toContain(v.id);
-    expect(raw).not.toContain('A private question');
+    expect(raw).not.toContain(s.v.id);
+    expect(raw).not.toContain(clip.id);
+    expect((await call('GET', `/api/tell/${token}/clips/${clip.id}/audio`)).status).toBe(404);
+    expect((await call('DELETE', `/api/tell/${token}/clips/${clip.id}`)).status).toBe(404);
+  });
+
+  it('is the only one who holds the link that can delete', async () => {
+    const s = await setUp();
+    const { token } = await s.answer(s.laugh, s.tomas);
+    expect(JSON.stringify(await load(s.v.id))).not.toContain(token);
+    const again = await call('POST', `${s.at}/questions/${s.laugh.id}/ask`, { personId: s.tomas.id });
+    expect(again.status).toBe(400);
+    expect(JSON.stringify(again.body)).not.toContain(token);
+  });
+
+  it('is told when no words were heard, and nothing is thrown away', async () => {
+    brain.says = [''];
+    const s = await setUp();
+    const r = await s.answer(s.laugh, s.tomas);
+    expect(r).toMatchObject({ quiet: true, next: null });
+    expect((await load(s.v.id)).questions[0]!.clips).toHaveLength(1);
+    expect((await call('GET', `/api/tell/${r.token}`)).body.prompt).toBe('What made her laugh?');
+  });
+});
+
+describe('the family', () => {
+  it('only the one who started it can delete everything', async () => {
+    const s = await setUp();
+    const { token } = await s.answer(s.laugh, s.tomas);
+    expect(JSON.stringify(await load(s.v.id))).not.toContain(s.v.ownerKey);
+    expect((await call('DELETE', s.at)).status).toBe(403);
+    expect((await call('DELETE', s.at, undefined, app, { 'x-owner-key': 'x'.repeat(22) })).status).toBe(403);
+    expect((await call('DELETE', s.at, undefined, app, { 'x-owner-key': s.v.ownerKey })).status).toBe(204);
+    expect((await call('GET', `/api/tell/${token}`)).status).toBe(404);
+    expect(await readdir(join(root, 'villages'))).toEqual([]);
+    expect(await readdir(join(root, 'tokens'))).toEqual([]);
+  });
+
+  it('can take a copy away', async () => {
+    const s = await setUp();
+    await s.answer(s.laugh, s.tomas);
+    const files = unzipSync(new Uint8Array(await (await app.request(`${s.at}/copy`)).arrayBuffer()));
+    expect(files['01 Tomas - The blue boat.m4a']).toEqual(voice);
+    expect(strFromU8(files['stories.txt']!)).toContain(brain.says[0]);
+  });
+
+  it('can take back a question nobody has yet', async () => {
+    const s = await setUp();
+    await s.ask(s.laugh, s.tomas);
+    const q = await s.question('Oops');
+    expect((await call('DELETE', `${s.at}/questions/${q.id}`)).status).toBe(204);
+    expect((await call('DELETE', `${s.at}/questions/${s.laugh.id}`)).status).toBe(400);
   });
 });
 
 describe('when Gemini is not there', () => {
-  const broken: Brain = { chooseWho: async () => { throw new Error('quota'); }, open: async () => { throw new Error('quota'); }, listen: async () => { throw new Error('quota'); } };
+  const no = async () => { throw new Error('quota'); };
+  const broken: Brain = { route: no, open: no, listen: no, weave: no };
   it.each([['off', null], ['failing', broken]])('keeps the voice (%s)', async (_n, b) => {
-    const to = createApp({ store: new FileStore(root), brain: b, log: () => {} });
-    const { v, q, token } = await setUp(to);
-    expect((await call('GET', `/api/tell/${token}`, undefined, to)).body.opener).toBe('What made her laugh?');
-    expect((await call('POST', `/api/villages/${v.id}/questions/${q.id}/suggest`, undefined, to)).body.suggestion).toBeNull();
-    await call('POST', `/api/tell/${token}/consent`, undefined, to);
-    const reply = await (await record(token, voice, 'audio/webm', to)).json();
-    expect(reply).toMatchObject({ next: null, clip: { notes: null } });
-    expect(stateOf((await load(v.id, to)).questions[0]!)).toBe('lit');
+    const to = make({ brain: b });
+    const s = await setUp(to);
+    await call('POST', `${s.at}/questions/${s.laugh.id}/look`, undefined, to);
+    expect((await load(s.v.id, to)).questions[0]).toMatchObject({ looked: true, suggestion: null, found: [] });
+    expect(await s.answer(s.laugh, s.tomas)).toMatchObject({ next: null, quiet: false });
+    expect(stateOf((await load(s.v.id, to)).questions[0]!)).toBe('lit');
   });
 
-  it('ignores a suggestion for somebody who does not exist', async () => {
-    const odd: Brain = { ...broken, chooseWho: async () => ({ personId: 'nobody', reason: 'x' }) };
-    const to = createApp({ store: new FileStore(root), brain: odd, log: () => {} });
-    const { v, q } = await setUp(to);
-    expect((await call('POST', `/api/villages/${v.id}/questions/${q.id}/suggest`, undefined, to)).body.suggestion).toBeNull();
+  it('writes it down later, and gives up in the end', async () => {
+    const down = make({ brain: broken });
+    const s = await setUp(down);
+    await s.answer(s.laugh, s.tomas);
+    await call('POST', `${s.at}/catch-up`, undefined, down);
+    expect((await load(s.v.id)).questions[0]!.clips[0]).toMatchObject({ notes: null, failures: 1 });
+    await call('POST', `${s.at}/catch-up`); // Gemini is back
+    expect((await load(s.v.id)).questions[0]!.clips[0]).toMatchObject({ woven: true, notes: { title: 'The blue boat' } });
+    await s.answer(s.laugh, s.lena);
+    for (let i = 0; i < 5; i++) await call('POST', `${s.at}/catch-up`, undefined, down);
+    expect((await load(s.v.id)).questions[0]!.clips[1]!.failures).toBe(LIMITS.failures);
+  });
+
+  it('drops people and quotes it made up', async () => {
+    const odd = new FakeBrain();
+    odd.route = async () => ({ found: [{ clipId: 'nothing', quote: 'she sang while she rowed' }], personId: 'nobody', reason: 'x' });
+    const to = make({ brain: odd });
+    const s = await setUp(to);
+    await call('POST', `${s.at}/questions/${s.laugh.id}/look`, undefined, to);
+    expect((await load(s.v.id, to)).questions[0]).toMatchObject({ found: [], suggestion: null });
+  });
+
+  it('has a daily ceiling', async () => {
+    const to = make({ dailyCalls: 1 });
+    const s = await setUp(to);
+    await s.answer(s.laugh, s.tomas); // wording uses the one call
+    expect(brain.heard).toHaveLength(0);
   });
 });
 
 describe('the edges', () => {
   it('turns away bad input', async () => {
-    const { v, token } = await setUp();
-    expect((await call('POST', '/api/villages', { about: ' ', askerName: 'Ana' })).status).toBe(400);
-    expect((await call('POST', `/api/villages/${v.id}/questions`, { text: 'x'.repeat(301) })).status).toBe(400);
+    const s = await setUp();
+    const token = await s.ask(s.laugh, s.tomas);
     await call('POST', `/api/tell/${token}/consent`);
+    expect((await call('POST', '/api/villages', { about: ' ' })).status).toBe(400);
+    expect((await call('POST', `${s.at}/questions`, { text: 'x'.repeat(301), askedBy: 'Ana' })).status).toBe(400);
     expect((await record(token, voice, 'text/html')).status).toBe(400);
     expect((await record(token, new Uint8Array(10))).status).toBe(400);
     expect((await record(token, new Uint8Array(LIMITS.audioBytes + 1))).status).toBe(413);
-    for (const path of ['/api/villages/nope', '/api/villages/..%2F..%2Fetc', '/api/tell/nope-nope-nope', '/api/other']) {
+    for (const path of ['/api/villages/nope', '/api/villages/..%2F..%2Fetc', '/api/tell/nope-nope-nope', '/api/tell/..%2Fvillages', '/api/other']) {
       expect((await call('GET', path)).status, path).toBe(404);
     }
   });
 
   it('serves parts of a recording, as iPhones ask for', async () => {
-    const { v, token } = await setUp();
-    await call('POST', `/api/tell/${token}/consent`);
-    const { clip } = await (await record(token)).json();
-    const url = `/api/villages/${v.id}/clips/${clip.id}/audio`;
+    const s = await setUp();
+    const { clip } = await s.answer(s.laugh, s.tomas);
+    const url = `${s.at}/clips/${clip.id}/audio`;
     const first = await app.request(url, { headers: { range: 'bytes=0-1' } });
-    expect(first.status).toBe(206);
-    expect(first.headers.get('content-range')).toBe('bytes 0-1/4000');
+    expect([first.status, first.headers.get('content-range')]).toEqual([206, 'bytes 0-1/4000']);
     expect((await app.request(url, { headers: { range: 'bytes=9000-' } })).status).toBe(416);
   });
 
   it('does not lose answers that arrive together', async () => {
-    const { v, token } = await setUp();
-    await call('POST', `/api/tell/${token}/consent`);
-    await Promise.all([record(token), record(token), record(token)]);
-    const clips = (await load(v.id)).questions[0]!.clips;
-    expect(clips).toHaveLength(3);
+    const s = await setUp();
+    const [a, b] = await Promise.all([s.answer(s.laugh, s.tomas), s.answer(s.laugh, s.lena)]);
+    await Promise.all([record(a.token), record(b.token)]);
+    const clips = (await load(s.v.id)).questions[0]!.clips;
+    expect(clips).toHaveLength(4);
     expect(clips.every((c) => c.notes)).toBe(true);
   });
 
-  it('deletes a whole village', async () => {
-    const { v, token } = await setUp();
-    expect((await call('DELETE', `/api/villages/${v.id}`)).status).toBe(204);
-    expect((await call('GET', `/api/tell/${token}`)).status).toBe(404);
-    expect(await readdir(root)).toEqual([]);
+  it('slows down somebody who sends too much', async () => {
+    const to = make({ address: () => 'one' });
+    const codes = [];
+    for (let i = 0; i <= LIMITS.villagesPerHour; i++) codes.push((await call('POST', '/api/villages', { about: 'x' }, to)).status);
+    expect(codes.at(-1)).toBe(429);
+    let t = 0;
+    const l = new Limiter(2, 100, () => t);
+    expect([l.allow('a'), l.allow('a'), l.allow('a'), l.allow('b')]).toEqual([true, true, false, true]);
+    t = 101;
+    expect(l.allow('a')).toBe(true);
   });
 });

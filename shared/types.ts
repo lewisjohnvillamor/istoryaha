@@ -2,10 +2,13 @@
 export interface Village {
   id: string;
   about: string;
-  askerName: string;
   createdAt: string;
   people: Person[];
   questions: Question[];
+  /** Two recordings that remember the same thing. */
+  links: Link[];
+  /** Questions that grew out of something somebody said. */
+  wonders: Wonder[];
 }
 
 /** Someone who knew the person and might answer. */
@@ -18,36 +21,50 @@ export interface Person {
   language: string;
 }
 
-/** Dark: nobody asked yet. Asked: someone has the link. Lit: there is an answer. */
+/** Dark: nobody has the question. Asked: someone does. Lit: there is a voice to hear. */
 export type WindowState = 'dark' | 'asked' | 'lit';
 
 export interface Question {
   id: string;
   text: string;
+  askedBy: string;
   createdAt: string;
+  /** Null until Gemini has looked through what was already told. */
+  looked: boolean;
+  /** Recordings made for other questions that already answer this one. */
+  found: Found[];
   suggestion: { personId: string; reason: string } | null;
-  request: Request | null;
+  requests: Request[];
   clips: Clip[];
 }
 
+/** One question, put to one person. Each has its own link. */
 export interface Request {
   token: string;
   personId: string;
   /** The question as it is put to this person, in their language. */
   opener: string;
+  /** What they are being asked now: the opener, or a follow-up. Null when done. */
+  prompt: string | null;
   consentAt: string | null;
+  declinedAt: string | null;
 }
 
 /** One real recording. What Gemini wrote about it is kept apart in `notes`. */
 export interface Clip {
   id: string;
   personId: string;
+  token: string;
   mime: string;
   seconds: number;
   createdAt: string;
   /** What the person was answering. */
   prompt: string;
   notes: ClipNotes | null;
+  /** Compared with the other recordings yet? */
+  woven: boolean;
+  /** Times Gemini tried and failed, so that it stops trying. */
+  failures: number;
 }
 
 export interface ClipNotes {
@@ -57,23 +74,34 @@ export interface ClipNotes {
   title: string;
 }
 
+/** Every quote has been checked to be really in the recording's text. */
+export interface Found { clipId: string; quote: string }
+export interface Link { a: string; b: string; about: string; quoteA: string; quoteB: string }
+export interface Wonder { clipId: string; quote: string; question: string }
+
+/** What the family sees. Links of other people's requests are only shown to resend them. */
 export interface TellView {
-  askerName: string;
+  askedBy: string;
   about: string;
   personName: string;
-  question: string;
+  prompt: string | null;
   opener: string;
   consented: boolean;
-  clips: Clip[];
+  declined: boolean;
+  clips: TellClip[];
 }
+export type TellClip = Pick<Clip, 'id' | 'seconds' | 'prompt'>;
 
 export interface ClipReply {
-  clip: Clip;
+  clip: TellClip;
   /** The next thing to ask, or null when it is time to stop. */
   next: string | null;
+  /** Gemini listened and heard no words. */
+  quiet: boolean;
 }
 
 export function stateOf(q: Question): WindowState {
-  if (q.clips.length > 0) return 'lit';
-  return q.request ? 'asked' : 'dark';
+  if (q.clips.length || q.found.length) return 'lit';
+  return q.requests.some((r) => !r.declinedAt) ? 'asked' : 'dark';
 }
+export const allClips = (v: Village) => v.questions.flatMap((q) => q.clips);

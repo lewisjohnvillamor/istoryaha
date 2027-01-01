@@ -1,18 +1,27 @@
 import { readFile } from 'node:fs/promises';
 import { serve } from '@hono/node-server';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp } from './app.ts';
 import { Gemini } from './gemini.ts';
 import { FileStore } from './store.ts';
 
 const key = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
+const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const brain = key ? new Gemini(key, model) : null;
-if (!brain) console.warn('GEMINI_API_KEY is not set. Recording works; choosing who to ask, writing down and follow-ups are off.');
+if (!brain) console.warn('GEMINI_API_KEY is not set. Asking, recording and listening work; everything Gemini does is off.');
 
-const app = createApp({ store: new FileStore(process.env.DATA_DIR ?? 'data'), brain });
+const app = createApp({
+  store: new FileStore(process.env.DATA_DIR || 'data'),
+  brain,
+  dailyCalls: Number(process.env.GEMINI_DAILY_CALLS) || undefined,
+  // Cloud Run adds the real address as the last entry. Earlier ones can be made up.
+  address: (c) => (process.env.K_SERVICE && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || getConnInfo(c).remote.address || 'unknown',
+});
+app.use('/assets/*', async (c, next) => { await next(); c.header('Cache-Control', 'public, max-age=31536000, immutable'); });
 app.use('/*', serveStatic({ root: './dist' }));
 app.get('/*', async (c) => c.html(await readFile('dist/index.html', 'utf8').catch(() => 'Run "npm run build" first.')));
 
-const port = Number(process.env.PORT ?? 8080);
-serve({ fetch: app.fetch, port }, () => console.log(`Istoryaha is on http://localhost:${port}`));
+const port = Number(process.env.PORT) || 8080;
+const server = serve({ fetch: app.fetch, port }, () => console.log(`Istoryaha is on http://localhost:${port}`));
+process.on('SIGTERM', () => server.close(() => process.exit(0)));
