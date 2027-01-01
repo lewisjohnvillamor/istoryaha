@@ -41,6 +41,8 @@ w = scene.width
 scene = scene.crop((int(w * 0.03), int(w * 0.03), int(w * 0.97), int(w * 0.97)))  # without the bare paper edge
 scene.save(web / "scene.webp", quality=82, method=6)
 
+Image.open(src / "cottage.png").resize((900, 450), Image.LANCZOS).save(web / "cottage.webp", quality=84, method=6)
+
 for n, ((x, y, size), panes, dark) in HOUSES.items():
     img = Image.open(src / f"house-{n}-dark.png").convert("RGB")
     for name, picture in (("dark", img), ("lit", light(img, panes, dark))):

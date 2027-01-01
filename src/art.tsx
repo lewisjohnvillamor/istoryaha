@@ -1,16 +1,19 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 import { Icon } from './Icon.tsx';
 
-/**
- * Pictures appear by themselves once a file with the right name is in src/art.
- * Names and prompts: docs/ART.md
- */
-const files = import.meta.glob<string>('./art/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' });
+/** The pictures in src/art are made by scripts/art.py. See docs/ART.md. */
+const files = import.meta.glob<string>('./art/*.{webp,svg}', { eager: true, query: '?url', import: 'default' });
 const art = Object.fromEntries(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/|\.\w+$/g, ''), url]));
 
-export function Scene({ children }: { children?: ReactNode }) {
+export function Scene() {
   const style: CSSProperties = art.scene ? { backgroundImage: `url("${art.scene}")` } : {};
-  return <div className="scene" style={style}>{children}</div>;
+  return <div className="scene" style={style} />;
+}
+export const Cottage = () => <img className="cottage" src={art.cottage} alt="" width={900} height={450} />;
+export const Logo = () => <a className="logo" href="/"><img src={art.logo} alt="" />Istoryaha</a>;
+
+export function Loading() {
+  return <main><div className="load"><img src={art.loader} alt="" /><h1>Istoryaha</h1><p className="lead" role="status">One moment…</p></div></main>;
 }
 
 /** The same question always gets the same house. */

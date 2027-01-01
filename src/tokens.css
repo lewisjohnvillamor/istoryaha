@@ -1,55 +1,64 @@
 /*
  * The look of Istoryaha, in one place. Change colours and sizes here only;
- * style.css never uses a raw colour. The reasons are in docs/DESIGN.md.
+ * style.css never uses a raw colour. The reasons are in docs/DESIGN.md, and the
+ * designs this follows are in docs/design/platforms.
  */
 :root {
-  /* Surfaces */
-  --page: #e6edee;
-  --card: #ffffff;
-  --sunk: #f1f5f5;
+  /* Paper */
+  --page: #faf7ef;
+  --card: #fffefa;
+  --sunk: #f1eddf;
   --sky: #a9c6cc;
-  --dim: rgb(16 33 31 / .35);
+  --dim: rgb(9 38 33 / .4);
 
-  /* Text. Both pass 7:1 on every surface above, and 6.5:1 on glass over black. */
-  --ink: #10211f;
-  --ink-2: #3a4b4a;
+  /* Text */
+  --ink: #10352e;
+  --ink-2: #4a5b54;
 
-  /* One colour for things you can press */
-  --press: #0a5a63;
-  --press-down: #074850;
+  /* One colour for things you can press, and a pale one for the second choice */
+  --press: #00564e;
+  --press-down: #00423c;
+  --press-pale: #e0eee6;
   --on-press: #ffffff;
+  --halo: #dce6d9;
 
-  /* One colour that only ever means "answered" */
-  --light: #ffc24a;
+  /* A lit window: answered */
+  --light: #f3c362;
 
   /* Recording and deleting */
-  --stop: #b3261e;
+  --stop: #a5322b;
+  --stop-halo: #f3ddd2;
 
-  --line: #b9c7c8;
-  --field-line: #5f7374;
+  --line: #dad6c8;
+  --field-line: #6f837a;
+  --wave: #70988c;
+  --grip: #b8bdb6;
 
-  /* Glass: only for what floats above the page */
-  --glass: rgb(244 250 250 / .74);
-  --glass-panel: rgb(240 246 246 / .9);
-  --glass-blur: blur(20px) saturate(1.7);
-  --glass-edge: inset 0 1px 0 rgb(255 255 255 / .95), inset 0 0 0 1px rgb(255 255 255 / .45), 0 8px 28px rgb(16 33 31 / .16);
+  /* Glass: only the bar at the bottom of a phone, which the page slides under */
+  --glass: rgb(255 253 247 / .8);
+  --glass-blur: blur(18px) saturate(1.6);
 
-  /* Type: one family, four sizes. They follow the text size set in the browser. */
+  /* Type. Sizes follow the text size set in the browser. Nothing under 18 px. */
+  --serif: 'Newsreader', Georgia, serif;
   --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
-  --size-title: 2.125rem;
-  --size-question: 1.5rem;
-  --size-text: 1.25rem;
+  --size-title: 2.25rem;
+  --size-question: 1.4375rem;
+  --size-text: 1.1875rem;
   --size-note: 1.125rem;
 
-  --tap: 4rem;
-  --round: 1.375rem;
-  --gap: 1.25rem;
+  --tap: 3.625rem;
+  --round: 1rem;
+  --round-press: 1rem;
+  --gap: 1.125rem;
+}
+@media (min-width: 56rem) {
+  :root { --size-title: 2.875rem; --size-question: 1.625rem; --round-press: 2.5rem; }
 }
 
-/* People who ask their phone for less transparency or more contrast get solid surfaces. */
+/* People who ask for less transparency or more contrast get solid surfaces and stronger lines. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root { --glass: #f7fbfb; --glass-panel: #f7fbfb; --glass-blur: none; --line: #5f7374; }
+  :root { --glass: #fffdf7; --glass-blur: none; --line: #6f837a; --ink-2: #10352e; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --glass: #f7fbfb; --glass-panel: #f7fbfb; }
+  :root { --glass: #fffdf7; }
 }
