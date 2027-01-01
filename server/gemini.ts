@@ -46,8 +46,8 @@ function told(v: Village, except?: string) {
 
 export class Gemini implements Brain {
   private ai: GoogleGenAI;
-  constructor(apiKey: string, private model: string) {
-    this.ai = new GoogleGenAI({ apiKey });
+  constructor(apiKey: string, private model: string, baseUrl?: string) {
+    this.ai = new GoogleGenAI({ apiKey, ...(baseUrl && { httpOptions: { baseUrl } }) });
   }
 
   private async json(prompt: string, schema: Record<string, unknown>, audio?: { data: string; mime: string }) {
@@ -60,7 +60,9 @@ export class Gemini implements Brain {
         { type: 'text' as const, text: prompt },
       ],
       response_format: { type: 'text', mime_type: 'application/json', schema },
-    });
+      generation_config: { thinking_level: 'low' }, // somebody is waiting
+    // No quiet retries: each one uses up the quota, and the recording is safe anyway.
+    }, { maxRetries: 0, timeout: 45_000 });
     return JSON.parse(interaction.output_text ?? '') as Record<string, unknown>;
   }
 

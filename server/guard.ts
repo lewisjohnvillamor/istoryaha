@@ -19,3 +19,13 @@ export function within<T>(ms: number, work: Promise<T>): Promise<T> {
   const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('took too long')), ms); });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
+
+/** How long Gemini asks us to wait, in ms, or null if this is another kind of error. */
+export function waitAsked(e: unknown): number | null {
+  const { status, message = '' } = e as { status?: number; message?: string };
+  if (status !== 429 && !message.startsWith('429')) return null;
+  const m = /retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/.exec(message);
+  const ms = m ? (Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)) * 1000 : 0;
+  // Never longer than ten minutes, in case the quota is raised meanwhile.
+  return Math.min(600_000, Math.max(20_000, ms));
+}

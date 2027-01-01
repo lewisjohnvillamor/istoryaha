@@ -36,13 +36,16 @@ export function VillageScreen({ id }: { id: string }) {
   const clips = village ? allClips(village) : [];
   const due = clips.some((c) => !c.woven && c.failures < 3) ? clips.length : 0;
   const caughtUp = useRef(0);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!due || caughtUp.current === due) return;
     caughtUp.current = due;
     void (async () => {
       try { while ((await api.catchUp(id)).more); await load(); } catch { /* next time */ }
+      // If some are still waiting, Gemini may be busy or out of quota. Try once a minute.
+      setTimeout(() => { caughtUp.current = 0; setAgain((n) => n + 1); }, 60_000);
     })();
-  }, [due, id, load]);
+  }, [due, again, id, load]);
 
   if (!village) return error
     ? <main className="centred"><Cottage /><p role="alert">{error}</p><a className="other" href="/">Go to the start</a></main>

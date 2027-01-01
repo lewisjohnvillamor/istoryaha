@@ -6,7 +6,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { allClips, type Clip, type ClipReply, type Person, type Question, type Request, type TellClip, type TellView, type Village } from '../shared/types.ts';
 import { exportVillage } from './export.ts';
 import { isQuote, type Brain } from './gemini.ts';
-import { Limiter, within } from './guard.ts';
+import { Limiter, waitAsked, within } from './guard.ts';
 import { NotFound, type Store, type Stored } from './store.ts';
 
 export const LIMITS = {
@@ -88,13 +88,18 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     return c.json({ error: 'Something went wrong on our side. Please try again.' }, 500);
   });
 
+  /** Out of quota: do not ask again for a while, and do not make anybody wait for it. */
+  let restUntil = 0;
+  const resting = () => Date.now() < restUntil;
+
   /** Gemini may be down, slow or out of quota. The family's part must still work. */
   async function attempt<T>(what: string, run: (b: Brain) => Promise<T>, ms = 30_000): Promise<T | null> {
-    if (!brain) return null;
+    if (!brain || resting()) return null;
     try {
       if (!calls.allow('all')) throw new Error('daily limit reached');
       return await within(ms, run(brain));
     } catch (e) {
+      restUntil = Math.max(restUntil, Date.now() + (waitAsked(e) ?? 0));
       log(`gemini: ${what} failed`, (e as Error).message);
       return null;
     }
@@ -116,7 +121,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
   };
   const english = (v: Village, clipId: string) => allClips(v).find((x) => x.id === clipId)?.notes?.english;
 
-  app.get('/api/health', (c) => c.json({ ok: true, gemini: brain !== null }));
+  app.get('/api/health', (c) => c.json({ ok: true, gemini: brain !== null, resting: resting() }));
 
   // ---- The family ----
 
@@ -235,7 +240,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     const v = await village(c);
     const due = (x: Clip) => x.failures < LIMITS.failures && (!x.notes || !x.woven);
     const clip = brain ? allClips(v).find(due) : undefined;
-    if (!clip || weaving.has(v.id)) return c.json({ more: false });
+    if (!clip || resting() || weaving.has(v.id)) return c.json({ more: false });
     weaving.add(v.id);
     try {
       let notes = clip.notes;
@@ -249,7 +254,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
         const x = allClips(v).find((x) => x.id === clip.id);
         if (!x) return { more: true };
         x.notes ??= notes;
-        if (!w) { x.failures++; return { more: false }; }
+        if (!w) { if (!resting()) x.failures++; return { more: false }; } // no quota is not the recording's fault
         x.woven = true;
         for (const l of w.links) {
           const again = v.links.some((o) => (o.a === l.a && o.b === l.b) || (o.a === l.b && o.b === l.a));

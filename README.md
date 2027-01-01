@@ -86,7 +86,7 @@ overlap, and the last one to save wins.
 
 Tested: the server, and the whole visit in a simulated phone and laptop with a
 stand-in for Gemini.
-Not tested yet: real Gemini answers, the deploy script, and real phones.
+Live on Cloud Run. Not tested yet: real Gemini answers, and real phones.
 Not done yet: live conversation (Gemini Live).
 
 ## Code

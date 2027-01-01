@@ -1,11 +1,13 @@
 import { mkdtemp, readdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, LIMITS, type Options } from '../server/app.ts';
-import { isQuote, type Brain } from '../server/gemini.ts';
-import { Limiter } from '../server/guard.ts';
+import { Gemini, isQuote, type Brain } from '../server/gemini.ts';
+import { Limiter, waitAsked } from '../server/guard.ts';
 import { FileStore } from '../server/store.ts';
 import { stateOf, type Person, type Question, type Village } from '../shared/types.ts';
 import { page } from '../server/page.ts';
@@ -254,6 +256,32 @@ describe('when Gemini is not there', () => {
     const s = await setUp(to);
     await call('POST', `${s.at}/questions/${s.laugh.id}/look`, undefined, to);
     expect((await load(s.v.id, to)).questions[0]).toMatchObject({ found: [], suggestion: null });
+  });
+
+  it('stops asking when there is no quota, and does not blame the recording', async () => {
+    let asked = 0;
+    const out = async () => { asked++; throw Object.assign(new Error('429 Rate limit exceeded. Please retry in 51s'), { status: 429 }); };
+    const to = make({ brain: { route: out, open: out, listen: out, weave: out } });
+    const s = await setUp(to);
+    await s.answer(s.laugh, s.tomas);
+    for (let i = 0; i < 5; i++) await call('POST', `${s.at}/catch-up`, undefined, to);
+    expect(asked).toBe(1);
+    expect((await load(s.v.id)).questions[0]!.clips[0]!.failures).toBe(0);
+    await call('POST', `${s.at}/catch-up`); // quota is back
+    expect((await load(s.v.id)).questions[0]!.clips[0]!.woven).toBe(true);
+    expect(waitAsked({ status: 429, message: 'retry in 19h24m57s' })).toBe(600_000);
+    expect(waitAsked({ status: 429, message: 'retry in 51s' })).toBe(51_000);
+    expect(waitAsked(new Error('503 busy'))).toBeNull();
+  });
+
+  it('asks Gemini once, without quiet retries', async () => {
+    let hits = 0;
+    const server = createServer((_q, r) => { hits++; r.writeHead(429, { 'content-type': 'application/json' }); r.end('{"error":{"code":429,"message":"Rate limit exceeded. Please retry in 51s"}}'); }).listen(0);
+    const { port } = server.address() as AddressInfo;
+    const e = await new Gemini('k', 'm', `http://127.0.0.1:${port}`).open({ about: 'Rosa' } as Village, 'q', { name: 'a', relation: 'b', language: 'c' } as Person).catch((e: unknown) => e);
+    server.close();
+    expect(waitAsked(e)).toBe(51_000);
+    expect(hits).toBe(1);
   });
 
   it('has a daily ceiling', async () => {
