@@ -132,6 +132,8 @@ export const EN = [
   "That is all we can keep here. Thank you.",
   "Somebody already has this question, so it stays.",
   "Please agree to being recorded first.",
+  "Change the words",
+  "Save",
 ] as const;
 
 export type Key = (typeof EN)[number];

@@ -133,4 +133,6 @@ export const es: Words = {
   "That is all we can keep here. Thank you.": "No se puede guardar más aquí. Gracias.",
   "Somebody already has this question, so it stays.": "Alguien ya tiene esta pregunta, así que se queda.",
   "Please agree to being recorded first.": "Primero acepte que se le grabe.",
+  "Change the words": "Cambiar las palabras",
+  "Save": "Guardar",
 };

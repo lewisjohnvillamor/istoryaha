@@ -133,4 +133,6 @@ export const ceb: Words = {
   "That is all we can keep here. Thank you.": "Kutob na lang diri ang matipigan. Salamat.",
   "Somebody already has this question, so it stays.": "Naa nay gipangutana niini, busa magpabilin kini.",
   "Please agree to being recorded first.": "Palihog pagtugot una nga ma-record.",
+  "Change the words": "Usba ang mga pulong",
+  "Save": "I-save",
 };

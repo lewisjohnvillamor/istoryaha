@@ -133,4 +133,6 @@ export const tl: Words = {
   "That is all we can keep here. Thank you.": "Hanggang dito na lang ang maitatago. Salamat po.",
   "Somebody already has this question, so it stays.": "May natanong na nito, kaya mananatili ito.",
   "Please agree to being recorded first.": "Pumayag po muna na ma-record.",
+  "Change the words": "Baguhin ang mga salita",
+  "Save": "I-save",
 };

@@ -133,4 +133,6 @@ export const hi: Words = {
   "That is all we can keep here. Thank you.": "यहाँ बस इतना ही रखा जा सकता है। धन्यवाद।",
   "Somebody already has this question, so it stays.": "यह सवाल किसी के पास पहुँच चुका है, इसलिए रहेगा।",
   "Please agree to being recorded first.": "पहले रिकॉर्डिंग की अनुमति दें।",
+  "Change the words": "शब्द बदलें",
+  "Save": "सहेजें",
 };

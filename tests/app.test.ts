@@ -217,6 +217,17 @@ describe('the family', () => {
     expect(strFromU8(files['stories.txt']!)).toContain(brain.says[0]);
   });
 
+  it('can fix the words of a question until the person begins', async () => {
+    const s = await setUp();
+    const token = await s.ask(s.laugh, s.tomas);
+    const at = `${s.at}/questions/${s.laugh.id}/ask/${s.tomas.id}`;
+    expect((await call('PUT', at, { text: 'What did Rosa find funny?' })).status).toBe(204);
+    expect((await call('GET', `/api/tell/${token}`)).body.prompt).toBe('What did Rosa find funny?');
+    await call('POST', `/api/tell/${token}/consent`);
+    expect((await call('PUT', at, { text: 'Something else' })).status).toBe(400);
+    expect((await call('PUT', `${s.at}/questions/${s.laugh.id}/ask/${s.lena.id}`, { text: 'x' })).status).toBe(404);
+  });
+
   it('can take back a question nobody has yet', async () => {
     const s = await setUp();
     await s.ask(s.laugh, s.tomas);

@@ -80,6 +80,11 @@ try {
   await ana.getByRole('button', { name: 'Ask Tomas' }).tap();
   await ana.getByRole('button', { name: 'Send to Tomas' }).waitFor();
   await shot(ana, 'send');
+  await ana.getByRole('button', { name: 'Change the words' }).tap();
+  await ana.getByLabel('Your question').fill('What did Rosa do on Sundays?');
+  await shot(ana, 'reword');
+  await ana.getByRole('button', { name: 'Save' }).tap();
+  await ana.getByText('What did Rosa do on Sundays?').waitFor();
   await ana.getByRole('button', { name: 'Done' }).tap();
   for (const name of ['Lena', 'Ben']) {
     await ana.getByRole('button', { name: 'Ask someone else' }).tap();
@@ -104,6 +109,7 @@ try {
   };
   const tomas = await open('/tell/' + (await tokenOf('Tomas')));
   await tomas.getByRole('button', { name: 'OK, I’ll answer' }).waitFor();
+  await tomas.getByText('What did Rosa do on Sundays?').waitFor();
   await shot(tomas, 'teller');
   await tomas.getByRole('button', { name: 'OK, I’ll answer' }).tap();
   await say(tomas);

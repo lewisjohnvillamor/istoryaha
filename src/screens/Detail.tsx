@@ -26,7 +26,7 @@ export function Detail({ village, question: q, reload, onRemoved }: Props & { on
 
   if (typeof view === 'object') {
     const request = q.requests.find((r) => r.personId === view.send);
-    if (request) return <Send village={village} person={village.people.find((p) => p.id === request.personId)!} opener={request.opener} url={`${location.origin}/tell/${request.token}`} onBack={() => setView('main')} />;
+    if (request) return <Send village={village} person={village.people.find((p) => p.id === request.personId)!} opener={request.opener} onReword={request.consentAt ? undefined : async (text) => { await api.reword(village.id, q.id, request.personId, text); await reload(); }} url={`${location.origin}/tell/${request.token}`} onBack={() => setView('main')} />;
   }
   if (view === 'add' || (view === 'main' && !village.people.length && q.looked && !answered)) return (
     <>
@@ -132,7 +132,10 @@ export function AddPerson({ village, onAdded }: { village: Village; onAdded: () 
   );
 }
 
-function Send({ village, person, opener, url, onBack }: { village: Village; person: Person; opener: string; url: string; onBack: () => void }) {
+function Send({ village, person, opener, onReword, url, onBack }: { village: Village; person: Person; opener: string; onReword?: (text: string) => Promise<void>; url: string; onBack: () => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const { name } = person;
   // The message is read by them, so it is in their language.
   const message = translate(isLang(person.language) ? person.language : lang(), '{name}, I have a question about {about}. Would you tell me, in your own voice? {url}', { name, about: village.about, url });
@@ -140,8 +143,25 @@ function Send({ village, person, opener, url, onBack }: { village: Village; pers
     <>
       <h2>{t('Ask {name}', { name })}</h2>
       <p className="lead">{t('{name} will see this question.', { name })}</p>
-      <p className="box serif">{opener}</p>
-      <div className="buttons">
+      {draft === null ? (
+        <div className="box">
+          <p className="serif">{opener}</p>
+          {onReword && <button className="plain" onClick={() => setDraft(opener)}>{t('Change the words')}</button>}
+        </div>
+      ) : (
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError('');
+          try { await onReword!(draft); setDraft(null); } catch (e) { setError((e as Error).message); }
+          setBusy(false);
+        }}>
+          <label>{t('Your question')}<textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={300} required /></label>
+          {error && <p className="error" role="alert">{said(error)}</p>}
+          <button className="main" disabled={busy}>{busy ? t('One moment…') : t('Save')}</button>
+        </form>
+      )}
+      <div className="buttons" hidden={draft !== null}>
         <ShareButton label={t('Send to {name}', { name })} text={message} />
         <a className="other" href={url}>{t('Answer on this phone')}</a>
       </div>

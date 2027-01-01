@@ -232,6 +232,19 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     return c.json(request, 201);
   });
 
+  /** The family knows better than Gemini how they talk. Not once the person has begun. */
+  app.put('/api/villages/:id/questions/:q/ask/:person', async (c) => {
+    const text = words((await body(c)).text, 300);
+    await store.update(c.req.param('id'), (v) => {
+      const q = findQuestion(v, c.req.param('q'));
+      const r = q.requests.find((r) => r.personId === c.req.param('person'));
+      if (!r) throw new NotFound();
+      if (r.consentAt || q.clips.some((x) => x.token === r.token)) throw new Bad('Somebody already has this question, so it stays.');
+      r.opener = r.prompt = text;
+    });
+    return c.body(null, 204);
+  });
+
   /**
    * Catches up on one recording: writes it down if that failed before, then
    * compares it with the others. The family's page calls this, so that the

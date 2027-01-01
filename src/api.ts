@@ -31,6 +31,7 @@ export const api = {
   removeQuestion: (id: string, q: string) => call<void>('DELETE', `/villages/${id}/questions/${q}`),
   look: (id: string, q: string) => call<void>('POST', `/villages/${id}/questions/${q}/look`),
   ask: (id: string, q: string, personId: string) => call<Request>('POST', `/villages/${id}/questions/${q}/ask`, { personId }),
+  reword: (id: string, q: string, personId: string, text: string) => call<void>('PUT', `/villages/${id}/questions/${q}/ask/${personId}`, { text }),
   clipUrl: (id: string, clip: string) => `/api/villages/${id}/clips/${clip}/audio`,
 
   tell: (token: string) => call<TellView>('GET', `/tell/${token}`),

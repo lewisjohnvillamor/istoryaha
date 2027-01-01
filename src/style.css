@@ -34,6 +34,8 @@ main { min-height: 100dvh; display: flex; flex-direction: column; }
 .plain { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: 0 .25rem; border: 0; background: none; color: var(--press); font-weight: 700; text-decoration: none; }
 .delete { color: var(--stop); }
 .buttons { display: grid; gap: .75rem; }
+[hidden] { display: none !important; }
+.box > .plain { justify-content: start; justify-self: start; }
 
 form { display: grid; gap: var(--gap); }
 label { display: grid; gap: .4375rem; font-weight: 700; }

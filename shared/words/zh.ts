@@ -133,4 +133,6 @@ export const zh: Words = {
   "That is all we can keep here. Thank you.": "这里只能保存这么多了。谢谢您。",
   "Somebody already has this question, so it stays.": "已经有人收到这个问题，所以不能删除。",
   "Please agree to being recorded first.": "请先同意录音。",
+  "Change the words": "修改措辞",
+  "Save": "保存",
 };
