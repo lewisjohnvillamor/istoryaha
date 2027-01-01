@@ -11,16 +11,23 @@ Other apps ask the old to talk. Istoryaha lets the young ask.
 
 *Test run: the words shown here come from a stand-in, not from Gemini.*
 
+![The same on a laptop](docs/screens-wide.png)
+
 ## How it works
 
 1. Someone asks a question. A dark window appears.
-2. Gemini suggests who in the family may know, and says why.
-3. That person gets a link. No account, one large button, and the question in
-   their own language.
-4. Gemini listens, writes the story down, and asks one good follow-up.
-5. The window lights up, and the one who asked hears the real recording.
+2. Gemini looks through what was already told. If somebody has answered this
+   before, you hear that recording straight away.
+3. If not, Gemini suggests who in the family may know, and says why.
+4. That person gets a link. No account, one large button, and the question in
+   their own language. "I don't know" is a fine answer too.
+5. Gemini listens, writes the story down, and asks a follow-up.
+6. The window lights up, and the one who asked hears the real recording.
+7. When two people remember the same thing, their recordings are joined. New
+   questions grow out of what was said.
 
-Istoryaha never imitates a voice and never speaks for the person remembered.
+Several people can answer the same question. Istoryaha never imitates a voice and
+never speaks for the person remembered.
 
 ## Run it
 
@@ -34,7 +41,7 @@ Needs Node 22 or newer.
 Without a key you can still ask, record and listen. Nothing is made up in
 Gemini's place. Phones only allow the microphone on `https` addresses.
 
-Tests: `npm test`. The whole visit at phone size, with a pretend microphone:
+Tests: `npm test`. The whole visit, on a phone and a laptop, with a pretend microphone:
 `npm run build && npx tsx tests/phone.mjs` (needs Playwright).
 
 ## Where Gemini is used
@@ -43,17 +50,44 @@ All of it is in `server/gemini.ts`, through the Interactions API.
 
 | Moment | What Gemini does |
 | --- | --- |
-| A question is asked | Chooses who may know, from how they are connected and what they have told |
+| A question is asked | Finds recordings that already answer it, or chooses who may know |
 | A link is made | Words the question for that person, in their language |
 | A recording arrives | Writes it down, translates it, titles it, and picks a follow-up |
+| Afterwards | Finds others who remember the same thing, and suggests what to ask next |
 
-If Gemini fails, the recording is already saved.
+Every quote Gemini picks is checked by plain code to be in the recording's text.
+If it is not, it is dropped. If Gemini fails, the recording is already saved, and
+the writing down is tried again later.
+
+## Put it online
+
+    gcloud auth login
+    ./scripts/deploy.sh YOUR_PROJECT_ID
+
+This uses Google Cloud Run, a private Cloud Storage bucket for the recordings, and
+Secret Manager for the Gemini key. The project needs billing turned on.
+
+It runs as one instance on purpose, because changes are put in order in memory.
+Avoid deploying while somebody is recording: for a moment two instances may
+overlap, and the last one to save wins.
+
+## Privacy
+
+- There are no accounts. Links are the keys, and they cannot be guessed.
+- The family link opens one person's page: ask, hear and save a copy of everything.
+- An answer link opens one question for one person. Only it can delete what they
+  said. Once they answer, the family can no longer see that link.
+- Only the browser that started a page can delete all of it.
+- Recordings go to Google's Gemini API. On its free tier Google may use them to
+  improve its products. Use a paid key for real families.
+- Whoever runs the server can read its files and logs, and logs contain links.
 
 ## Status
 
-Early. Done: the whole path above, for one recording at a time.
-Not done yet: live conversation (Gemini Live), linking memories that match, cloud
-storage, hosting, limits on use, and testing with real Gemini calls and phones.
+Tested: the server, and the whole visit in a simulated phone and laptop with a
+stand-in for Gemini.
+Not tested yet: real Gemini answers, the deploy script, and real phones.
+Not done yet: live conversation (Gemini Live), and artwork.
 
 ## Code
 
@@ -62,10 +96,10 @@ storage, hosting, limits on use, and testing with real Gemini calls and phones.
 | `docs/ICP.md` | Who this is for, and what that means for the design |
 | `docs/DESIGN.md`, `src/tokens.css` | Design rules, and every colour and size |
 | `docs/ART.md`, `src/art` | Prompts for the artwork, and where it goes |
-| `src` | The phone screens (React) |
+| `src` | The screens (React), for phones first |
 | `server` | Links, recordings, Gemini (Hono) |
 | `shared` | Types used by both |
-| `tests` | Server tests and the phone visit |
+| `tests` | Server tests and the whole visit |
 
 ## Disclosures
 
@@ -73,7 +107,7 @@ storage, hosting, limits on use, and testing with real Gemini calls and phones.
   an earlier private prototype by the same author; no code or art was reused.
 - Code written with help from Claude as a coding assistant. All AI features in the
   app run on the Gemini API.
-- Open source used: React, Hono, Vite, tsx, Google Gen AI SDK, and the font
+- Open source used: React, Hono, Vite, tsx, Google Gen AI SDK, fflate, and the font
   Atkinson Hyperlegible Next.
 
 By Lewis John Villamor.

@@ -24,6 +24,12 @@ Glass is only for what floats: the bottom bar, the name over the picture, and
 panels. Questions, answers and fields sit on solid white. Never put glass on
 glass. People who ask their phone for less transparency get solid surfaces.
 
+## Wide screens
+
+Phone first. From 56 rem, the picture stays on the left and the page scrolls on
+the right; panels come in from the right. The Teller's page stays one simple
+column on every screen.
+
 ## Colour
 
 | Colour | Only means |
