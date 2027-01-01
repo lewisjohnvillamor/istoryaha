@@ -305,6 +305,19 @@ describe('when Gemini is not there', () => {
     expect(used).toEqual(['small', 'spare', 'spare']);
   });
 
+  it('does not send a question that lost the name of the person it is about', async () => {
+    const replies = ['What do you do on Sundays?', 'What did Rosa do on Sundays?', 'And you?', 'And you?'];
+    const server = createServer((_q, r) => {
+      r.writeHead(200, { 'content-type': 'application/json' });
+      r.end(JSON.stringify({ id: 'x', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ question: replies.shift() }) }] }] }));
+    }).listen(0);
+    const g = new Gemini('k', ['m'], `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    const open = () => g.open({ about: 'Rosa' } as Village, 'What did she do?', { name: 'Ben', relation: 'son', language: 'en' } as Person);
+    expect(await open()).toBe('What did Rosa do on Sundays?');
+    await expect(open()).rejects.toThrow('lost the name'); // the app then uses the family's own words
+    server.close();
+  });
+
   it('has a daily ceiling', async () => {
     const to = make({ dailyCalls: 1 });
     const s = await setUp(to);

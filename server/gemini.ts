@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { fullName } from '../shared/languages.ts';
+import { fullName, isLang } from '../shared/languages.ts';
 import { waitAsked } from './guard.ts';
 import { allClips, type Clip, type ClipNotes, type Found, type Link, type Person, type Village, type Wonder } from '../shared/types.ts';
 
@@ -52,20 +52,22 @@ function told(v: Village, except?: string) {
  * In order of preference. Each model has a daily quota of its own. On the free
  * tier the Lite models allow 500 requests a day, and the larger one only 20.
  */
+/** Listening is the hardest part, so the stronger models come first while they have quota. */
+export const LISTENERS = ['gemini-3.8-flash', 'gemini-3.6-flash'];
 export const MODELS = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite gemini-3.1-flash-lite').trim().split(/\s+/);
 
 export class Gemini implements Brain {
   private ai: GoogleGenAI;
   /** Models that are out of quota, and until when. */
   private rests = new Map<string, { until: number; error: unknown }>();
-  constructor(apiKey: string, private models: string[] = MODELS, baseUrl?: string) {
+  constructor(apiKey: string, private models: string[] = MODELS, baseUrl?: string, private listeners = process.env.GEMINI_MODEL ? [] : LISTENERS) {
     this.ai = new GoogleGenAI({ apiKey, ...(baseUrl && { httpOptions: { baseUrl } }) });
   }
 
   /** Uses the first model that has quota left. Other errors are not tried again. */
   private async json(prompt: string, schema: Record<string, unknown>, audio?: { data: string; mime: string }) {
     let last: unknown;
-    for (const model of this.models) {
+    for (const model of audio ? [...this.listeners, ...this.models] : this.models) {
       const rest = this.rests.get(model);
       if (rest && rest.until > Date.now()) { last = rest.error; continue; }
       try {
@@ -121,14 +123,24 @@ ${askable.map((p) => `person ${p.id}: ${text(p.name)}, ${text(p.relation)}`).joi
   }
 
   async open(v: Village, question: string, person: Person) {
-    const out = await this.json(
-      `Somebody in the family wants to know this about ${text(v.about)}: ${text(question)}
+    for (let tries = 0; tries < 2; tries++) {
+      const out = await this.json(
+        `A family is asking people what they remember about ${text(v.about)}, who is not taking part. One of them asked: ${text(question)}
 
-Put that question to ${text(person.name)} (${text(person.relation)}) in this language: ${text(fullName(person.language))}.
-Ask one question, in one or two short sentences, the way a younger relative would say it out loud to an elder: everyday words, natural and respectful, not formal writing. Keep the meaning. If it is broad, ask for one particular moment. Do not greet. Write every name exactly as given, and never put a title or family word such as mother, Nanay or Lola before it. Add nothing you were not told.`,
-      object({ question: str }),
-    );
-    return String(out.question).trim();
+Write that question for ${text(person.name)} (${text(person.relation)}) to answer.
+Language: ${isLang(person.language) ? fullName(person.language) : text(person.language)}.
+
+- It is about ${text(v.about)}, never about ${text(person.name)}. Words like "he", "she" or "they" in the question mean ${text(v.about)}. Use that name in the question, spelled exactly as it is here, in the same letters.
+- Same meaning. Do not add a detail, a time or a place that was not asked for.
+- One question, in one or two short sentences of everyday speech, polite enough for an elder.
+- Do not greet, do not use the name of the person answering, and do not use family words or titles.`,
+        object({ question: str }),
+      );
+      const asked = String(out.question).trim();
+      // Without the name it may have turned into a question about the wrong person.
+      if (asked.toLowerCase().includes(v.about.toLowerCase())) return asked;
+    }
+    throw new Error('the question lost the name');
   }
 
   async listen(i: ListenInput) {
@@ -137,12 +149,14 @@ Ask one question, in one or two short sentences, the way a younger relative woul
 The family's question was: ${text(i.question)}
 Said earlier: ${i.earlier.length ? i.earlier.map(text).join('\n') : 'nothing yet'}
 
+They usually speak ${isLang(i.person.language) ? fullName(i.person.language) : text(i.person.language)}, but may use another language or mix them.
+
 Listen to the recording.
 - language: the language spoken, named in English.
-- transcript: exactly what was said, in the language it was said in. Do not tidy, translate or complete it. Write [unclear] where you cannot hear. Empty if there are no words.
+- transcript: exactly what was said, in the language it was said in. Use the normal letters of that language. Do not tidy, translate or complete it, and never guess: write [unclear] for every word you are not sure of. Empty if there are no words.
 - shared: the same, translated faithfully into ${fullName(i.language)}. If it was spoken in that language, repeat the transcript.
 - title: three to six plain words in ${fullName(i.language)}, using only what was said.
-- next_question: one short follow-up in the language they spoke, about a detail they mentioned. Empty if they want to stop, sound upset, have finished, or said nothing.`,
+- next_question: one short follow-up in the language they spoke and its normal letters, about a detail they mentioned. Empty if they want to stop, sound upset, have finished, or said nothing.`,
       object({ language: str, transcript: str, shared: str, title: str, next_question: str }),
       { data: Buffer.from(i.audio).toString('base64'), mime: i.mime },
     );
@@ -163,7 +177,7 @@ ${others.join('\n') || 'none'}
 
 Already asked: ${v.questions.map((q) => text(q.text)).join(' ')}
 
-- same: recordings that remember the same event, place, object or habit as the new one, at most 2. Only when it is clearly the same one, not just a similar subject. about: what both remember, in 2 to 5 plain words in ${fullName(v.language)}. quote_new comes from the new recording and quote_old from the other. If they disagree, keep both as they are.
+- same: recordings that remember the same event, place, object or habit as the new one, at most 2. Both must clearly mean the same particular one. The same day, mood or kind of activity is not enough, and if you hesitate, leave it out. about: what both remember, in 2 to 5 plain words in ${fullName(v.language)}. quote_new comes from the new recording and quote_old from the other. If they disagree, keep both as they are.
 - wonder: at most 2 short questions in ${fullName(v.language)} that a grandchild would want to ask after hearing the new recording, each about something it mentions but does not explain. Not already asked. Nothing about illness, death or quarrels. Give the quote it comes from.`,
       object({
         same: list(object({ recording: str, about: str, quote_new: str, quote_old: str })),
