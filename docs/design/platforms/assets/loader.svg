@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 140" width="360" height="280" role="img" aria-label="A lamp lighting a cottage window">
+<style>@media(prefers-reduced-motion:no-preference){.lamp{animation:light 2.8s ease-in-out infinite}@keyframes light{0%,100%{opacity:.14}45%,68%{opacity:1}}}</style>
+<g stroke="#153f37" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#b4c7af" d="M43 113V64L90 26 137 64V113Z"/>
+<path fill="#6d9488" d="M28 67 90 16 117 38V23H130V49L152 67 144 75 90 31 36 75Z"/>
+<path fill="#1e4d45" d="M71 62H109V100H71Z"/>
+<path class="lamp" stroke="none" fill="#ffce60" d="M73 64H107V98H73Z"/>
+<path fill="none" d="M90 63V99M72 81H108M66 101H114M17 114H163M36 125H68M111 125H145"/>
+<path fill="#638b70" d="M21 113Q12 95 30 95Q32 78 47 88Q61 88 57 113ZM122 113Q119 96 132 96Q138 78 151 91Q166 92 158 113Z"/>
+</g></svg>
