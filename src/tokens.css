@@ -1,0 +1,55 @@
+/*
+ * The look of Istoryaha, in one place. Change colours and sizes here only;
+ * style.css never uses a raw colour. The reasons are in docs/DESIGN.md.
+ */
+:root {
+  /* Surfaces */
+  --page: #e6edee;
+  --card: #ffffff;
+  --sunk: #f1f5f5;
+  --sky: #a9c6cc;
+  --dim: rgb(16 33 31 / .35);
+
+  /* Text. Both pass 7:1 on every surface above, and 6.5:1 on glass over black. */
+  --ink: #10211f;
+  --ink-2: #3a4b4a;
+
+  /* One colour for things you can press */
+  --press: #0a5a63;
+  --press-down: #074850;
+  --on-press: #ffffff;
+
+  /* One colour that only ever means "answered" */
+  --light: #ffc24a;
+
+  /* Recording and deleting */
+  --stop: #b3261e;
+
+  --line: #b9c7c8;
+  --field-line: #5f7374;
+
+  /* Glass: only for what floats above the page */
+  --glass: rgb(244 250 250 / .74);
+  --glass-panel: rgb(240 246 246 / .9);
+  --glass-blur: blur(20px) saturate(1.7);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / .95), inset 0 0 0 1px rgb(255 255 255 / .45), 0 8px 28px rgb(16 33 31 / .16);
+
+  /* Type: one family, four sizes. They follow the text size set in the browser. */
+  --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --size-title: 2.125rem;
+  --size-question: 1.5rem;
+  --size-text: 1.25rem;
+  --size-note: 1.125rem;
+
+  --tap: 4rem;
+  --round: 1.375rem;
+  --gap: 1.25rem;
+}
+
+/* People who ask their phone for less transparency or more contrast get solid surfaces. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --glass: #f7fbfb; --glass-panel: #f7fbfb; --glass-blur: none; --line: #5f7374; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass: #f7fbfb; --glass-panel: #f7fbfb; }
+}
