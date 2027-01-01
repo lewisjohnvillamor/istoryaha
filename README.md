@@ -87,7 +87,7 @@ overlap, and the last one to save wins.
 Tested: the server, and the whole visit in a simulated phone and laptop with a
 stand-in for Gemini.
 Not tested yet: real Gemini answers, the deploy script, and real phones.
-Not done yet: live conversation (Gemini Live), and artwork.
+Not done yet: live conversation (Gemini Live).
 
 ## Code
 
@@ -95,7 +95,7 @@ Not done yet: live conversation (Gemini Live), and artwork.
 | --- | --- |
 | `docs/ICP.md` | Who this is for, and what that means for the design |
 | `docs/DESIGN.md`, `src/tokens.css` | Design rules, and every colour and size |
-| `docs/ART.md`, `src/art` | Prompts for the artwork, and where it goes |
+| `docs/ART.md`, `docs/art` | The paintings, and the prompts they were made with |
 | `src` | The screens (React), for phones first |
 | `server` | Links, recordings, Gemini (Hono) |
 | `shared` | Types used by both |
@@ -107,6 +107,8 @@ Not done yet: live conversation (Gemini Live), and artwork.
   an earlier private prototype by the same author; no code or art was reused.
 - Code written with help from Claude as a coding assistant. All AI features in the
   app run on the Gemini API.
+- Paintings generated with ChatGPT from our own prompts, then cropped and recoloured
+  by `scripts/art.py`. They show no real place.
 - Open source used: React, Hono, Vite, tsx, Google Gen AI SDK, fflate, and the font
   Atkinson Hyperlegible Next.
 

@@ -8,6 +8,7 @@ import { isQuote, type Brain } from '../server/gemini.ts';
 import { Limiter } from '../server/guard.ts';
 import { FileStore } from '../server/store.ts';
 import { stateOf, type Person, type Question, type Village } from '../shared/types.ts';
+import { page } from '../server/page.ts';
 import { FakeBrain } from './fakes.ts';
 
 type App = ReturnType<typeof createApp>;
@@ -264,6 +265,13 @@ describe('when Gemini is not there', () => {
 });
 
 describe('the edges', () => {
+  it('shows a picture under links in chats, without giving anything away', () => {
+    const html = '<head></head>';
+    expect(page(html, '/tell/secret-token', 'https://a.example')).toContain('content="https://a.example/preview.jpg"');
+    expect(page(html, '/tell/secret-token', 'https://a.example')).not.toContain('secret-token');
+    expect(page(html, '/', 'https://x"><script>')).not.toContain('<script>');
+  });
+
   it('turns away bad input', async () => {
     const s = await setUp();
     const token = await s.ask(s.laugh, s.tomas);
