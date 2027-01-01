@@ -1,7 +1,11 @@
+import type { Lang } from './languages.ts';
+
 /** A village is everything a family remembers about one person. */
 export interface Village {
   id: string;
   about: string;
+  /** What everybody in this family can read. Stories are translated into it. */
+  language: Lang;
   createdAt: string;
   people: Person[];
   questions: Question[];
@@ -17,7 +21,7 @@ export interface Person {
   name: string;
   /** How they are connected, for example "her eldest son". */
   relation: string;
-  /** The language they tell stories in. */
+  /** The language they tell stories in: one of our codes, or a name. */
   language: string;
 }
 
@@ -72,7 +76,8 @@ export interface Clip {
 export interface ClipNotes {
   language: string;
   transcript: string;
-  english: string;
+  /** The same in the family's language. Quotes come from here. */
+  shared: string;
   title: string;
 }
 
@@ -86,6 +91,8 @@ export interface TellView {
   askedBy: string;
   about: string;
   personName: string;
+  /** Theirs, if the app speaks it. */
+  language: Lang | null;
   prompt: string | null;
   opener: string;
   consented: boolean;

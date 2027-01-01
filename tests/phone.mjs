@@ -70,7 +70,7 @@ try {
   for (const [name, relation] of [['Tomas', 'Her eldest son'], ['Lena', 'Her neighbour for years'], ['Ben', 'Her nephew']]) {
     await ana.getByLabel('Name', { exact: true }).fill(name);
     await ana.getByLabel(/^Who are they/).fill(relation);
-    await ana.getByLabel('Their language').fill('Cebuano');
+    await ana.getByLabel('Their language').selectOption(name === 'Ben' ? 'ceb' : 'en');
     await ana.getByRole('button', { name: 'Add', exact: true }).tap();
     await ana.getByRole('button', { name: `Ask ${name}` }).waitFor();
     if (name !== 'Ben') await ana.getByRole('button', { name: 'Add someone' }).tap();
@@ -91,8 +91,9 @@ try {
 
   // Ben does not know.
   const ben = await open('/tell/' + (await tokenOf('Ben')));
-  await ben.getByRole('button', { name: 'I don’t know' }).tap();
-  await ben.getByText('That’s all right').waitFor();
+  await shot(ben, 'teller-bisaya'); // he speaks Bisaya, so the page does too
+  await ben.getByRole('button', { name: 'Wala ko kahibalo' }).tap();
+  await ben.getByText('Okay ra kana.').waitFor();
   await shot(ben, 'declined');
 
   // Tomas answers, and is asked one more.
@@ -127,7 +128,7 @@ try {
   await lena.getByRole('button', { name: 'I’m done' }).tap();
 
   // Both remember the boat.
-  await ana.getByText('Tomas and Lena answered').waitFor({ timeout: 15000 });
+  await ana.getByText('Answered: Tomas and Lena').waitFor({ timeout: 15000 });
   await ana.waitForFunction(async (id) => (await (await fetch('/api/villages/' + id)).json()).links.length === 1, id, { timeout: 15000 });
   await ana.reload();
   await ana.getByRole('button', { name: /^What did she do on Sundays/ }).tap();
@@ -163,7 +164,7 @@ try {
   // A cousin with the family link, on a laptop.
   const wide = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false };
   const cousin = await open('/v/' + id, wide);
-  await cousin.getByText('Tomas and Lena answered').waitFor();
+  await cousin.getByText('Answered: Tomas and Lena').waitFor();
   await shot(cousin, 'wide-village');
   await cousin.getByRole('button', { name: /^What did she do on Sundays/ }).click();
   await cousin.getByText('also remembers').first().waitFor();
@@ -179,9 +180,9 @@ try {
   await shot(cousin, 'wide-family');
   await shot(await open('/', wide), 'wide-start');
   const wideTell = await open('/tell/' + (await tokenOf('Ben')), wide);
-  await wideTell.getByText('That’s all right').waitFor();
-  await wideTell.getByRole('button', { name: 'I remember something' }).click();
-  await wideTell.getByRole('button', { name: 'Talk' }).waitFor();
+  await wideTell.getByText('Okay ra kana.').waitFor();
+  await wideTell.getByRole('button', { name: 'Naa koy nahinumdoman' }).click();
+  await wideTell.getByRole('button', { name: 'Sulti' }).waitFor();
   await shot(wideTell, 'wide-teller');
 
   // Inside a chat app's own browser there may be no microphone.
@@ -189,12 +190,25 @@ try {
   await chat.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }));
   const inChat = await chat.newPage();
   await inChat.goto(base + '/tell/' + (await tokenOf('Ben')));
-  await inChat.getByText('To answer, open this in').waitFor();
+  await inChat.getByText('Aron makatubag, ablihi kini sa').waitFor();
   await shot(inChat, 'no-microphone');
 
   const narrow = await open('/v/' + id, { viewport: { width: 320, height: 568 } });
-  await narrow.getByText('Tomas and Lena answered').waitFor();
+  await narrow.getByText('Answered: Tomas and Lena').waitFor();
   await shot(narrow, 'small-phone');
+  // Every language on the smallest phone: nothing may run off the side.
+  for (const code of ['tl', 'ceb', 'zh', 'hi', 'es', 'fr']) {
+    await narrow.goto(base + '/');
+    await narrow.locator('.language').selectOption(code);
+    await shot(narrow, `start-${code}`);
+    await narrow.goto(base + '/v/' + id);
+    await narrow.locator('.stories h1').waitFor();
+    assert.equal(await narrow.locator('.language').inputValue(), code); // remembered
+    await shot(narrow, `village-${code}`);
+    await narrow.goto(base + '/v/' + id + '#family');
+    await narrow.locator('.family h1').waitFor();
+    await shot(narrow, `family-${code}`);
+  }
 
   ana.on('dialog', (d) => d.accept());
   await ana.getByText('Delete everything').tap();

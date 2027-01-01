@@ -1,4 +1,6 @@
+import type { Lang } from '../shared/languages.ts';
 import type { ClipReply, Person, Question, Request, TellView, Village } from '../shared/types.ts';
+import { t } from './lang.ts';
 
 async function call<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const raw = body instanceof Blob;
@@ -19,7 +21,7 @@ async function call<T>(method: string, path: string, body?: unknown, headers: Re
 }
 
 export const api = {
-  createVillage: (about: string) => call<Village & { ownerKey: string }>('POST', '/villages', { about }),
+  createVillage: (about: string, language: Lang) => call<Village & { ownerKey: string }>('POST', '/villages', { about, language }),
   village: (id: string) => call<Village>('GET', `/villages/${id}`),
   deleteVillage: (id: string, ownerKey: string) => call<void>('DELETE', `/villages/${id}`, undefined, { 'X-Owner-Key': ownerKey }),
   copyUrl: (id: string) => `/api/villages/${id}/copy`,
@@ -70,5 +72,5 @@ export async function share(text: string): Promise<boolean> {
   if (navigator.share) {
     try { await navigator.share({ text }); return false; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
   }
-  try { await navigator.clipboard.writeText(text); return true; } catch { window.prompt('Copy this:', text); return false; }
+  try { await navigator.clipboard.writeText(text); return true; } catch { window.prompt(t('Copy this link:'), text); return false; }
 }

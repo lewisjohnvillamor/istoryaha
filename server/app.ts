@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
+import { isLang } from '../shared/languages.ts';
 import { allClips, type Clip, type ClipReply, type Person, type Question, type Request, type TellClip, type TellView, type Village } from '../shared/types.ts';
 import { exportVillage } from './export.ts';
 import { isQuote, type Brain } from './gemini.ts';
@@ -22,10 +23,10 @@ const body = async (c: Context): Promise<Record<string, unknown>> => {
   const b: unknown = await c.req.json();
   return b && typeof b === 'object' ? (b as Record<string, unknown>) : {};
 };
-function words(value: unknown, what: string, max: number): string {
+function words(value: unknown, max: number): string {
   const s = typeof value === 'string' ? value.trim() : '';
-  if (!s) throw new Bad(`Please enter ${what}.`);
-  if (s.length > max) throw new Bad(`That is too long. Keep ${what} under ${max} characters.`);
+  if (!s) throw new Bad('Please fill everything in.');
+  if (s.length > max) throw new Bad('That is too long. Use fewer words.');
   return s;
 }
 const brief = (c: Clip): TellClip => ({ id: c.id, seconds: c.seconds, shape: c.shape, prompt: c.prompt });
@@ -83,9 +84,9 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
 
   app.onError((e, c) => {
     if (e instanceof NotFound) return c.json({ error: 'This link does not work. Ask for a new one.' }, 404);
-    if (e instanceof Bad || e instanceof SyntaxError) return c.json({ error: e instanceof Bad ? e.message : 'That could not be read.' }, 400);
+    if (e instanceof Bad || e instanceof SyntaxError) return c.json({ error: e instanceof Bad ? e.message : 'Something went wrong. Please try again.' }, 400);
     log('request failed', c.req.method, routePath(c), e.message);
-    return c.json({ error: 'Something went wrong on our side. Please try again.' }, 500);
+    return c.json({ error: 'Something went wrong. Please try again.' }, 500);
   });
 
   /** Out of quota: do not ask again for a while, and do not make anybody wait for it. */
@@ -119,7 +120,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     const given = Buffer.from(c.req.header('x-owner-key') ?? ''), real = Buffer.from(v.ownerKey);
     return given.length === real.length && timingSafeEqual(given, real);
   };
-  const english = (v: Village, clipId: string) => allClips(v).find((x) => x.id === clipId)?.notes?.english;
+  const shared = (v: Village, clipId: string) => allClips(v).find((x) => x.id === clipId)?.notes?.shared;
 
   app.get('/api/health', (c) => c.json({ ok: true, gemini: brain !== null, resting: resting() }));
 
@@ -129,7 +130,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     if (!starts.allow(address(c))) return c.json({ error: 'That was a lot at once. Try again in an hour.' }, 429);
     const b = await body(c);
     const v: Stored = {
-      id: secret(), ownerKey: secret(), about: words(b.about, 'a name', 60), createdAt: now(),
+      id: secret(), ownerKey: secret(), about: words(b.about, 60), language: isLang(b.language) ? b.language : 'en', createdAt: now(),
       people: [], questions: [], links: [], wonders: [],
     };
     await store.create(v);
@@ -155,8 +156,8 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
   app.post('/api/villages/:id/people', async (c) => {
     const b = await body(c);
     const person: Person = {
-      id: secret(), name: words(b.name, 'a name', 60), relation: words(b.relation, 'who they are', 120),
-      language: words(b.language, 'a language', 40),
+      id: secret(), name: words(b.name, 60), relation: words(b.relation, 120),
+      language: words(b.language, 40),
     };
     await store.update(c.req.param('id'), (v) => {
       if (v.people.length >= LIMITS.people) throw new Bad('There is no room for more people.');
@@ -170,7 +171,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
   app.post('/api/villages/:id/questions', async (c) => {
     const b = await body(c);
     const q: Question = {
-      id: secret(), text: words(b.text, 'a question', 300), askedBy: words(b.askedBy, 'your name', 60),
+      id: secret(), text: words(b.text, 300), askedBy: words(b.askedBy, 60),
       createdAt: now(), looked: false, found: [], suggestion: null, requests: [], clips: [],
     };
     await store.update(c.req.param('id'), (v) => {
@@ -184,8 +185,8 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
   app.delete('/api/villages/:id/questions/:q', async (c) => {
     await store.update(c.req.param('id'), (v) => {
       const q = findQuestion(v, c.req.param('q'));
-      if (q.clips.length) throw new Bad('Somebody has answered this, so it stays.');
-      if (q.requests.some((r) => !r.declinedAt)) throw new Bad('Somebody is being asked this, so it stays.');
+      if (q.clips.length) throw new Bad('Somebody already has this question, so it stays.');
+      if (q.requests.some((r) => !r.declinedAt)) throw new Bad('Somebody already has this question, so it stays.');
       v.questions = v.questions.filter((x) => x !== q);
     });
     return c.body(null, 204);
@@ -202,7 +203,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
       q.looked = true;
       if (!r) return;
       const own = new Set(q.clips.map((x) => x.id));
-      q.found = r.found.filter((f) => !own.has(f.clipId) && isQuote(f.quote, english(v, f.clipId))).slice(0, 2);
+      q.found = r.found.filter((f) => !own.has(f.clipId) && isQuote(f.quote, shared(v, f.clipId))).slice(0, 2);
       q.suggestion = askable.some((p) => p.id === r.personId) && r.reason ? { personId: r.personId!, reason: r.reason } : null;
     });
     return c.body(null, 204);
@@ -213,9 +214,9 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
     const v = await village(c);
     const q = findQuestion(v, c.req.param('q'));
     const person = v.people.find((p) => p.id === personId);
-    if (!person) throw new Bad('Choose who to ask.');
+    if (!person) throw new Bad('Something went wrong. Please try again.');
     const already = q.requests.find((r) => r.personId === person.id);
-    if (already && q.clips.some((x) => x.token === already.token)) throw new Bad(`${person.name} has answered this.`);
+    if (already && q.clips.some((x) => x.token === already.token)) throw new Bad('This person has already answered.');
     if (already) return c.json(already); // the first link keeps working
     const opener = (await attempt('wording the question', (b) => b.open(v, q.text, person), 15_000)) || q.text;
     const fresh: Request = { token: secret(), personId: person.id, opener, prompt: opener, consentAt: null, declinedAt: null };
@@ -259,11 +260,11 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
         for (const l of w.links) {
           const again = v.links.some((o) => (o.a === l.a && o.b === l.b) || (o.a === l.b && o.b === l.a));
           if (l.a !== l.b && !again && v.links.length < LIMITS.links && l.about
-            && isQuote(l.quoteA, english(v, l.a)) && isQuote(l.quoteB, english(v, l.b))) v.links.push(l);
+            && isQuote(l.quoteA, shared(v, l.a)) && isQuote(l.quoteB, shared(v, l.b))) v.links.push(l);
         }
         const asked = new Set([...v.questions.map((q) => q.text), ...v.wonders.map((o) => o.question)]);
         const fresh = w.wonders.filter((o) => {
-          if (!o.question || o.question.length > 300 || asked.has(o.question) || !isQuote(o.quote, english(v, o.clipId))) return false;
+          if (!o.question || o.question.length > 300 || asked.has(o.question) || !isQuote(o.quote, shared(v, o.clipId))) return false;
           asked.add(o.question);
           return true;
         });
@@ -276,7 +277,7 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
   });
 
   const hear = (v: Village, q: Question, clip: Clip, audio: Uint8Array, canContinue = false) => attempt('listening', (b) => b.listen({
-    audio, mime: clip.mime, about: v.about, question: q.text, person: v.people.find((p) => p.id === clip.personId)!, asked: clip.prompt, canContinue,
+    audio, mime: clip.mime, about: v.about, language: v.language, question: q.text, person: v.people.find((p) => p.id === clip.personId)!, asked: clip.prompt, canContinue,
     earlier: q.clips.flatMap((x) => (x.token === clip.token && x.id !== clip.id && x.notes ? [x.notes.transcript] : [])),
   }), 60_000);
 
@@ -318,8 +319,9 @@ export function createApp({ store, brain, dailyCalls = 1000, address = () => 'al
 
   app.get('/api/tell/:token', async (c) => {
     const { v, q, request: r, mine } = await tell(c);
+    const person = v.people.find((p) => p.id === r.personId)!;
     const view: TellView = {
-      askedBy: q.askedBy, about: v.about, personName: v.people.find((p) => p.id === r.personId)!.name,
+      askedBy: q.askedBy, about: v.about, personName: person.name, language: isLang(person.language) ? person.language : null,
       prompt: r.prompt, opener: r.opener, consented: !!r.consentAt, declined: !!r.declinedAt, clips: mine.map(brief),
     };
     return c.json(view);

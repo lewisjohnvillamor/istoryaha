@@ -1,4 +1,4 @@
-import { mkdtemp, readdir } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,10 +7,12 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, LIMITS, type Options } from '../server/app.ts';
 import { Gemini, isQuote, type Brain } from '../server/gemini.ts';
+import { translate, translateText, type Key } from '../shared/languages.ts';
+import { EN } from '../shared/words/en.ts';
 import { Limiter, waitAsked } from '../server/guard.ts';
 import { FileStore } from '../server/store.ts';
 import { stateOf, type Person, type Question, type Village } from '../shared/types.ts';
-import { page } from '../server/page.ts';
+import { languageOf, page } from '../server/page.ts';
 import { FakeBrain } from './fakes.ts';
 
 type App = ReturnType<typeof createApp>;
@@ -308,6 +310,54 @@ describe('when Gemini is not there', () => {
     const s = await setUp(to);
     await s.answer(s.laugh, s.tomas); // wording uses the one call
     expect(brain.heard).toHaveLength(0);
+  });
+});
+
+describe('seven languages', () => {
+  const marks = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+  it.each(['tl', 'ceb', 'zh', 'hi', 'es', 'fr'] as const)('%s has every sentence, with the names in it', (lang) => {
+    for (const key of EN) {
+      const all = Object.fromEntries(marks(key).map((m) => [m.slice(1, -1), m]));
+      const said = translate(lang, key, all);
+      expect(said.trim(), key).not.toBe('');
+      expect(marks(said), key).toEqual(marks(key));
+    }
+  });
+
+  it('knows every message the server and the connection can send', async () => {
+    const code = (await readFile('server/app.ts', 'utf8')) + (await readFile('src/api.ts', 'utf8'));
+    const sent = [...code.matchAll(/(?:new Bad\(|new Error\(|error: |: )'([A-Z][^']+\.)'/g)].map((m) => m[1]!).filter((m) => m !== 'Not found.');
+    expect(sent.length).toBeGreaterThan(15);
+    for (const m of sent) { expect(EN).toContain(m as Key); expect(translateText('tl', m)).not.toBe(m); }
+  });
+
+  it('leaves no English behind on the screens', async () => {
+    for (const f of ['screens/Start', 'screens/Village', 'screens/Detail', 'screens/Tell', 'Sheet', 'Player', 'ShareButton', 'Top']) {
+      const code = await readFile(`src/${f}.tsx`, 'utf8');
+      expect([...code.matchAll(/[>}]\s*([A-Z][a-z’]+(?: [a-z’]+)*[.?!…]?)\s*[<{]/g)].map((m) => m[1]).filter((w) => w !== 'Promise'), f).toEqual([]);
+      for (const key of EN) if (!key.includes('{')) expect(code.replaceAll(`t('${key}')`, '').includes(`'${key}'`), `${f}: ${key}`).toBe(false);
+    }
+  });
+
+  it('keeps the family language and each person’s own', async () => {
+    const v = (await call('POST', '/api/villages', { about: 'Rosa', language: 'tl' })).body;
+    expect(v.language).toBe('tl');
+    expect((await call('POST', '/api/villages', { about: 'Rosa', language: 'xx' })).body.language).toBe('en');
+    const q = (await call('POST', `/api/villages/${v.id}/questions`, { text: 'Ano?', askedBy: 'Ana' })).body;
+    const see = async (language: string) => {
+      const p = (await call('POST', `/api/villages/${v.id}/people`, { name: 'Ben', relation: 'anak', language })).body;
+      const { token } = (await call('POST', `/api/villages/${v.id}/questions/${q.id}/ask`, { personId: p.id })).body;
+      return [(await call('GET', `/api/tell/${token}`)).body.language, await languageOf(new FileStore(root), `/tell/${token}`)];
+    };
+    expect(await see('ceb')).toEqual(['ceb', 'ceb']);
+    expect(await see('Waray')).toEqual([null, 'tl']);
+    expect(page('<head></head>', '/tell/x', 'https://a.example', 'ceb')).toContain('Naay nangutana nimo');
+  });
+
+  it('checks quotes in scripts without spaces or with marks', () => {
+    expect(isQuote('坐着小蓝船出海', '她每个星期天都坐着小蓝船出海，一路唱歌。')).toBe(true);
+    expect(isQuote('坐着大红船出海', '她每个星期天都坐着小蓝船出海，一路唱歌。')).toBe(false);
+    expect(isQuote('वह नाव में गाती थीं', 'हर रविवार वह नाव में गाती थीं।')).toBe(true);
   });
 });
 

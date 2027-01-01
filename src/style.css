@@ -7,7 +7,7 @@ ul, ol { list-style: none; }
 h1, h2, .serif { font-family: var(--serif); font-weight: 600; line-height: 1.12; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
 h1, h2 { font-size: var(--size-title); }
 .serif { font-size: var(--size-question); display: block; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: default; opacity: .6; }
 svg { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -19,9 +19,12 @@ main { min-height: 100dvh; display: flex; flex-direction: column; }
 .wide { display: none !important; }
 
 /* Top of every page */
-.top { display: flex; align-items: center; justify-content: center; min-height: 4rem; padding: env(safe-area-inset-top) 1.25rem 0; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 4rem; padding: env(safe-area-inset-top) 1.25rem 0; }
 .logo { display: flex; align-items: center; gap: .625rem; min-height: 3rem; font: 600 1.75rem/1 var(--serif); letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
 .logo img { width: 2.125rem; margin-top: -.375rem; }
+
+.language { width: auto; min-width: 0; min-height: 3rem; padding: 0 .25rem; border: 0; background: none; color: var(--press); font-weight: 700; font-size: var(--size-note); cursor: pointer; }
+:lang(hi) :is(h1, h2, .serif) { line-height: 1.35; }
 
 /* Things to press */
 .main, .other { display: flex; align-items: center; justify-content: center; gap: .625rem; text-align: center; text-decoration: none; width: 100%; min-height: var(--tap); padding: .625rem 1.25rem; border: 0; border-radius: var(--round-press); font-weight: 700; overflow-wrap: anywhere; }
@@ -34,7 +37,7 @@ main { min-height: 100dvh; display: flex; flex-direction: column; }
 
 form { display: grid; gap: var(--gap); }
 label { display: grid; gap: .4375rem; font-weight: 700; }
-input, textarea { width: 100%; min-height: var(--tap); padding: .75rem 1rem; border: 1.5px solid var(--field-line); border-radius: .875rem; background: var(--card); font-weight: 400; }
+input, textarea, label select { width: 100%; min-height: var(--tap); padding: .75rem 1rem; border: 1.5px solid var(--field-line); border-radius: .875rem; background: var(--card); font-weight: 400; }
 textarea { resize: none; display: block; }
 
 /* A list on one sheet of paper */
@@ -117,7 +120,7 @@ details p { margin-bottom: .75rem; }
   .wide { display: flex !important; }
   .phone { display: none !important; }
   .top { justify-content: space-between; min-height: 4.875rem; padding: 0 7%; border-bottom: 1px solid var(--line); }
-  .logo { font-size: 2rem; }
+  .logo { font-size: 2rem; margin-right: auto; }
   .logo img { width: 2.5rem; }
   .other { background: none; box-shadow: inset 0 0 0 1.5px var(--press); }
   .main:hover { background: var(--press-down); }

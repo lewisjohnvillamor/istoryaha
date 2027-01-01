@@ -20,6 +20,13 @@ export interface Store {
   removeAudio(villageId: string, clipId: string): Promise<void>;
 }
 
+/** Pages made before the app had languages. They were all in English. */
+function upgrade(v: Stored): Stored {
+  v.language ??= 'en';
+  for (const q of v.questions) for (const { notes } of q.clips) if (notes) notes.shared ??= (notes as { english?: string }).english ?? '';
+  return v;
+}
+
 const safe = /^[A-Za-z0-9_-]{8,64}$/;
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
 
@@ -40,7 +47,7 @@ export class FileStore implements Store {
   async read(id: string): Promise<Stored | null> {
     if (!safe.test(id)) return null;
     try {
-      return JSON.parse(await readFile(this.path('villages', id, 'village.json'), 'utf8')) as Stored;
+      return upgrade(JSON.parse(await readFile(this.path('villages', id, 'village.json'), 'utf8')) as Stored);
     } catch (e) {
       if (missing(e)) return null;
       throw e;

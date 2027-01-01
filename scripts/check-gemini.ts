@@ -11,18 +11,18 @@ if (!key) throw new Error('Put GEMINI_API_KEY in .env first.');
 const gemini = new Gemini(key);
 
 const people: Person[] = [
-  { id: 'person-tomas', name: 'Tomas', relation: 'her eldest son', language: 'Cebuano' },
-  { id: 'person-lena', name: 'Lena', relation: 'neighbour for thirty years', language: 'English' },
+  { id: 'person-tomas', name: 'Tomas', relation: 'her eldest son', language: 'ceb' },
+  { id: 'person-lena', name: 'Lena', relation: 'neighbour for thirty years', language: 'en' },
 ];
-const clip = (id: string, personId: string, english: string): Clip => ({
+const clip = (id: string, personId: string, shared: string): Clip => ({
   id, personId, token: '', mime: '', seconds: 9, shape: '', createdAt: '', prompt: '', woven: false, failures: 0,
-  notes: { language: 'English', transcript: english, english, title: '' },
+  notes: { language: 'English', transcript: shared, shared, title: '' },
 });
 const question = (text: string, clips: Clip[]): Question => ({ id: text, text, askedBy: 'Ana', createdAt: '', looked: true, found: [], suggestion: null, requests: [], clips });
 const a = clip('clip-a', 'person-tomas', 'Every Sunday she took us out in the small blue boat, and she sang the whole way.');
 const b = clip('clip-b', 'person-lena', 'I remember that blue boat. She painted it herself, and it leaked, but she loved it.');
-const village: Village = { id: 'check', about: 'Rosa', createdAt: '', people, questions: [question('What did she do on Sundays?', [a]), question('What did she love?', [b])], links: [], wonders: [] };
-const quoted = (q: string, c: Clip) => (isQuote(q, c.notes!.english) ? 'real quote' : 'NOT A REAL QUOTE, the app would drop it');
+const village: Village = { id: 'check', about: 'Rosa', language: 'en', createdAt: '', people, questions: [question('What did she do on Sundays?', [a]), question('What did she love?', [b])], links: [], wonders: [] };
+const quoted = (q: string, c: Clip) => (isQuote(q, c.notes!.shared) ? 'real quote' : 'NOT A REAL QUOTE, the app would drop it');
 
 const known = await gemini.route(village, 'Did she like to sing?', people);
 console.log('\nAlready told? (expect Tomas)', known.found.map((f) => [f, quoted(f.quote, f.clipId === 'clip-a' ? a : b)]));
@@ -32,4 +32,4 @@ const woven = await gemini.weave(village, b);
 console.log('\nSame memory? (expect the blue boat)', woven.links.map((l) => [l, quoted(l.quoteA, b), quoted(l.quoteB, a)]));
 console.log('\nWhat to ask next:', woven.wonders.map((w) => [w, quoted(w.quote, b)]));
 const [file, mime = 'audio/m4a'] = process.argv.slice(2);
-if (file) console.log('\nHeard:', await gemini.listen({ audio: await readFile(file), mime, about: 'Rosa', question: 'What was she like?', asked: 'What was she like?', person: people[0]!, earlier: [], canContinue: true }));
+if (file) console.log('\nHeard:', await gemini.listen({ audio: await readFile(file), mime, about: 'Rosa', language: 'en', question: 'What was she like?', asked: 'What was she like?', person: people[0]!, earlier: [], canContinue: true }));

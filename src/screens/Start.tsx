@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { api, myName, remember, setMyName, villages } from '../api.ts';
-import { Logo, Scene } from '../art.tsx';
+import { Scene } from '../art.tsx';
 import { Icon } from '../Icon.tsx';
+import { lang, said, t } from '../lang.ts';
+import { Top } from '../Top.tsx';
 
 export function Start() {
   const [about, setAbout] = useState('');
@@ -15,7 +17,7 @@ export function Start() {
     setBusy(true);
     setError('');
     try {
-      const v = await api.createVillage(about);
+      const v = await api.createVillage(about, lang());
       remember(v);
       setMyName(name);
       location.assign(`/v/${v.id}`);
@@ -27,22 +29,22 @@ export function Start() {
 
   return (
     <main className="start">
-      <header className="top"><Logo /></header>
+      <Top />
       <div className="split">
         <Scene />
         <section className="body">
-          <h1>Who do you wish you knew better?</h1>
-          <p className="lead">Ask a question. Hear the people who loved them answer, in their own voices.</p>
+          <h1>{t('Who do you wish you knew better?')}</h1>
+          <p className="lead">{t('Ask a question. Hear the people who loved them answer, in their own voices.')}</p>
           {mine.length > 0 && (
-            <ul className="rows" aria-label="Your people">
-              {mine.map((v) => <li key={v.id}><a className="row" href={`/v/${v.id}`}><strong className="text">{v.about}’s stories</strong><Icon name="go" /></a></li>)}
+            <ul className="rows" aria-label={t('Your people')}>
+              {mine.map((v) => <li key={v.id}><a className="row" href={`/v/${v.id}`}><strong className="text">{t('{about}’s stories', { about: v.about })}</strong><Icon name="go" /></a></li>)}
             </ul>
           )}
           <form onSubmit={submit}>
-            <label>Their name<input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={60} required autoComplete="off" /></label>
-            <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoComplete="given-name" /></label>
-            {error && <p className="error" role="alert">{error}</p>}
-            <button className="main" disabled={busy}>{busy ? 'One moment…' : 'Start'}</button>
+            <label>{t('Their name')}<input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={60} required autoComplete="off" /></label>
+            <label>{t('Your name')}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoComplete="given-name" /></label>
+            {error && <p className="error" role="alert">{said(error)}</p>}
+            <button className="main" disabled={busy}>{busy ? t('One moment…') : t('Start')}</button>
           </form>
         </section>
       </div>

@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Logo, Scene } from './art.tsx';
+import { Scene } from './art.tsx';
 import { Icon } from './Icon.tsx';
+import { t } from './lang.ts';
+import { Top } from './Top.tsx';
 
 /** On a phone, a panel from the bottom. On a wide screen, a page with the picture beside it. */
 export function Sheet({ about, label, onClose, children }: { about: string; label: string; onClose: () => void; children: ReactNode }) {
@@ -13,8 +15,8 @@ export function Sheet({ about, label, onClose, children }: { about: string; labe
         // A tap on the dimmed page above the panel closes it.
         if (e.target === ref.current && e.clientY < ref.current!.getBoundingClientRect().top) close();
       }}>
-      <header className="top wide"><Logo /></header>
-      <Reader bar={<div className="bar"><button className="plain phone" onClick={close}>Close</button><span className="phone">About {about}</span><BackLink about={about} onClick={close} /></div>}>
+      <Top className="wide" />
+      <Reader bar={<div className="bar"><button className="plain phone" onClick={close}>{t('Close')}</button><span className="phone">{t('About {about}', { about })}</span><BackLink about={about} onClick={close} /></div>}>
         {children}
       </Reader>
     </dialog>
@@ -22,7 +24,7 @@ export function Sheet({ about, label, onClose, children }: { about: string; labe
 }
 
 export const BackLink = ({ about, onClick }: { about: string; onClick: () => void }) => (
-  <button className="plain wide" onClick={onClick}><Icon name="back" />{about}’s stories</button>
+  <button className="plain wide" onClick={onClick}><Icon name="back" />{t('{about}’s stories', { about })}</button>
 );
 
 export function Reader({ bar, children }: { bar: ReactNode; children: ReactNode }) {

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Icon } from './Icon.tsx';
+import { t } from './lang.ts';
 
 /** The pictures in src/art are made by scripts/art.py. See docs/ART.md. */
 const files = import.meta.glob<string>('./art/*.{webp,svg}', { eager: true, query: '?url', import: 'default' });
@@ -13,7 +14,7 @@ export const Cottage = () => <img className="cottage" src={art.cottage} alt="" w
 export const Logo = () => <a className="logo" href="/"><img src={art.logo} alt="" />Istoryaha</a>;
 
 export function Loading() {
-  return <main><div className="load"><img src={art.loader} alt="" /><h1>Istoryaha</h1><p className="lead" role="status">One moment…</p></div></main>;
+  return <main><div className="load"><img src={art.loader} alt="" /><h1>Istoryaha</h1><p className="lead" role="status">{t('One moment…')}</p></div></main>;
 }
 
 /** The same question always gets the same house. */
