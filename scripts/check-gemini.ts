@@ -8,7 +8,7 @@ import { Gemini, isQuote } from '../server/gemini.ts';
 
 const key = process.env.GEMINI_API_KEY;
 if (!key) throw new Error('Put GEMINI_API_KEY in .env first.');
-const gemini = new Gemini(key, process.env.GEMINI_MODEL || 'gemini-3.8-flash');
+const gemini = new Gemini(key);
 
 const people: Person[] = [
   { id: 'person-tomas', name: 'Tomas', relation: 'her eldest son', language: 'Cebuano' },

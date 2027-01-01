@@ -9,8 +9,7 @@ import { page } from './page.ts';
 import { FileStore } from './store.ts';
 
 const key = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-const brain = key ? new Gemini(key, model) : null;
+const brain = key ? new Gemini(key) : null;
 if (!brain) console.warn('GEMINI_API_KEY is not set. Asking, recording and listening work; everything Gemini does is off.');
 
 const app = createApp({

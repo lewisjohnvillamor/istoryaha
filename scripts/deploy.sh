@@ -39,7 +39,7 @@ g run deploy "$name" --source . --region "$region" --service-account "$account" 
   --allow-unauthenticated --min-instances 0 --max-instances 1 --concurrency 80 --memory 1Gi --timeout 120 \
   --execution-environment gen2 \
   --set-secrets "GEMINI_API_KEY=$secret:latest" \
-  --set-env-vars "DATA_DIR=/data,GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}" \
+  --set-env-vars "DATA_DIR=/data${GEMINI_MODEL:+,GEMINI_MODEL=$GEMINI_MODEL}" \
   --clear-volume-mounts --clear-volumes \
   --add-volume "name=data,type=cloud-storage,bucket=$bucket" \
   --add-volume-mount "volume=data,mount-path=/data"

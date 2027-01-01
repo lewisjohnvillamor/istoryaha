@@ -278,10 +278,29 @@ describe('when Gemini is not there', () => {
     let hits = 0;
     const server = createServer((_q, r) => { hits++; r.writeHead(429, { 'content-type': 'application/json' }); r.end('{"error":{"code":429,"message":"Rate limit exceeded. Please retry in 51s"}}'); }).listen(0);
     const { port } = server.address() as AddressInfo;
-    const e = await new Gemini('k', 'm', `http://127.0.0.1:${port}`).open({ about: 'Rosa' } as Village, 'q', { name: 'a', relation: 'b', language: 'c' } as Person).catch((e: unknown) => e);
+    const e = await new Gemini('k', ['m'], `http://127.0.0.1:${port}`).open({ about: 'Rosa' } as Village, 'q', { name: 'a', relation: 'b', language: 'c' } as Person).catch((e: unknown) => e);
     server.close();
     expect(waitAsked(e)).toBe(51_000);
     expect(hits).toBe(1);
+  });
+
+  it('moves on to the next model when one is out of quota', async () => {
+    const used: string[] = [];
+    const server = createServer((q, r) => {
+      let body = '';
+      q.on('data', (d) => { body += d; }).on('end', () => {
+        const { model } = JSON.parse(body) as { model: string };
+        used.push(model);
+        r.writeHead(model === 'small' ? 429 : 500, { 'content-type': 'application/json' });
+        r.end('{"error":{"message":"Please retry in 51s"}}');
+      });
+    }).listen(0);
+    const g = new Gemini('k', ['small', 'spare'], `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    const open = () => g.open({ about: 'Rosa' } as Village, 'q', { name: 'a', relation: 'b', language: 'c' } as Person).catch(() => {});
+    await open();
+    await open();
+    server.close();
+    expect(used).toEqual(['small', 'spare', 'spare']);
   });
 
   it('has a daily ceiling', async () => {

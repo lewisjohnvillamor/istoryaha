@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { waitAsked } from './guard.ts';
 import { allClips, type Clip, type ClipNotes, type Found, type Link, type Person, type Village, type Wonder } from '../shared/types.ts';
 
 /** What Gemini does for a village. Tests use a stand-in with the same shape. */
@@ -44,15 +45,41 @@ function told(v: Village, except?: string) {
   });
 }
 
+/**
+ * In order of preference. Each model has a daily quota of its own. On the free
+ * tier the Lite models allow 500 requests a day, and the larger one only 20.
+ */
+export const MODELS = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite gemini-3.1-flash-lite').trim().split(/\s+/);
+
 export class Gemini implements Brain {
   private ai: GoogleGenAI;
-  constructor(apiKey: string, private model: string, baseUrl?: string) {
+  /** Models that are out of quota, and until when. */
+  private rests = new Map<string, { until: number; error: unknown }>();
+  constructor(apiKey: string, private models: string[] = MODELS, baseUrl?: string) {
     this.ai = new GoogleGenAI({ apiKey, ...(baseUrl && { httpOptions: { baseUrl } }) });
   }
 
+  /** Uses the first model that has quota left. Other errors are not tried again. */
   private async json(prompt: string, schema: Record<string, unknown>, audio?: { data: string; mime: string }) {
+    let last: unknown;
+    for (const model of this.models) {
+      const rest = this.rests.get(model);
+      if (rest && rest.until > Date.now()) { last = rest.error; continue; }
+      try {
+        return await this.ask(model, prompt, schema, audio);
+      } catch (error) {
+        const wait = waitAsked(error);
+        if (wait === null) throw error;
+        this.rests.set(model, { until: Date.now() + wait, error });
+        last = error;
+      }
+    }
+    throw last;
+  }
+
+  private async ask(model: string, prompt: string, schema: Record<string, unknown>, audio?: { data: string; mime: string }) {
     const interaction = await this.ai.interactions.create({
-      model: this.model,
+      model,
       store: false, // family recordings are not kept as saved interactions
       system_instruction: RULES,
       input: [
